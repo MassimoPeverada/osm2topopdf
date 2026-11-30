@@ -1,6 +1,7 @@
 import math
 
 from topo_classifier import classify_feature
+from topo_custom import match_custom_area, match_custom_line, match_custom_node
 from topo_labels_config import (
     KHARTUM_RULES,
     TOPO_FONT_STYLES,
@@ -10,6 +11,7 @@ import matplotlib.patheffects as PathEffects
 from shapely.geometry import box
 
 LABEL_DEDUP_RADIUS_M = 400.0  # Minimum radius (in meters) between identical labels
+
 
 def draw_points_and_labels(
     ax,
@@ -21,8 +23,8 @@ def draw_points_and_labels(
     overrides_path="labels.txt",
     symscale=1.0,
     start_pt=None,
+    custom_styles=None,
 ):
-
   txt_overrides, custom_prio = load_label_overrides(overrides_path)
   candidates = []
 
@@ -33,65 +35,129 @@ def draw_points_and_labels(
       else None
   )
 
-  for is_node, gdf in [(True, points), (False, polygons), (False, lines)]:
+  for is_node, gdf in ((True, points), (False, polygons), (False, lines)):
     if gdf is None or gdf.empty:
       continue
     for _, row in gdf.iterrows():
-      cat, t1, t2 = classify_feature(row, is_node)
-      if cat not in KHARTUM_RULES:
-        continue
+      custom_rule = None
+      custom_col = None
+      custom_ecol = None
+      custom_bg_marker = None
+      custom_bg_col = None
+      if custom_styles:
+        if is_node:
+          custom_rule = match_custom_node(row, custom_styles, map_scale=scale)
+        elif row.geometry.geom_type in ("Polygon", "MultiPolygon"):
+          custom_rule = match_custom_area(row, custom_styles, map_scale=scale)
+        else:
+          custom_rule = match_custom_line(row, custom_styles, map_scale=scale)
 
-      prio, font_code, marker, msize, has_icon = KHARTUM_RULES[cat]
-      if cat == "amenity_place_of_worship":
-        t1_low = t1.lower()
-        prio = (
-            122
-            if ("parrocchia" in t1_low or "parish" in t1_low)
-            else (121 if ("chiesa" in t1_low or "church" in t1_low) else 120)
-        )
-      if (
-          cat == "boundary_protected_area"
-          and hasattr(row.geometry, "area")
-          and row.geometry.area > 5000000
-      ):
-        font_code = "Text12G"
+      if custom_rule is not None:
+        cat = custom_rule.get("id")
+        if is_node:
+          t1 = (
+              str(row.get("clean_name", "")).strip()
+              if custom_rule.get("show_label")
+              else ""
+          )
+          ele_v = str(row.get("ele", "")).strip() if "ele" in row.index else ""
+          t2 = f"{ele_v} m" if (t1 and ele_v and ele_v.lower() != "nan") else ""
+          prio = custom_rule.get("priority")
+          font_code = custom_rule.get("font")
+          marker = custom_rule.get("marker")
+          msize = custom_rule.get("size")
+          has_icon = marker is not None
+          custom_col = custom_rule.get("color")
+          custom_ecol = custom_rule.get("edgecolor")
+          custom_bg_marker = custom_rule.get("bg_marker")
+          custom_bg_col = custom_rule.get("bg_color")
+        elif row.geometry.geom_type in ("Polygon", "MultiPolygon"):
+          t1 = (
+              str(row.get("clean_name", "")).strip()
+              if custom_rule.get("show_label")
+              else ""
+          )
+          t2 = ""
+          prio = custom_rule.get("priority")
+          font_code = custom_rule.get("font")
+          marker = None
+          msize = 0
+          has_icon = False
+        else:
+          fld = custom_rule.get("label_field", "name")
+          raw_lbl = (
+              row.get("ref", "")
+              if fld == "ref"
+              else row.get("clean_name", "")
+          )
+          t1 = str(raw_lbl).strip() if custom_rule.get("show_label") else ""
+          if t1.lower() == "nan":
+            t1 = ""
+          t2 = ""
+          prio = custom_rule.get("priority")
+          font_code = custom_rule.get("font")
+          marker = None
+          msize = 0
+          has_icon = False
+      else:
+        cat, t1, t2 = classify_feature(row, is_node)
+        if cat not in KHARTUM_RULES:
+          continue
+
+        prio, font_code, marker, msize, has_icon = KHARTUM_RULES.get(cat)
+        if cat == "amenity_place_of_worship":
+          t1_low = t1.lower()
+          prio = (
+              122
+              if ("parrocchia" in t1_low or "parish" in t1_low)
+              else (121 if ("chiesa" in t1_low or "church" in t1_low) else 120)
+          )
+        if (
+            cat == "boundary_protected_area"
+            and hasattr(row.geometry, "area")
+            and row.geometry.area > 5000000
+        ):
+          font_code = "Text12G"
+
       if t1 in custom_prio:
-        prio = custom_prio[t1]
+        prio = custom_prio.get(t1)
       if not has_icon and not t1 and not t2:
         continue
 
       geom = row.geometry
-      if inner_area is not None and geom.geom_type in [
+      if inner_area is not None and geom.geom_type in (
           "Polygon",
           "MultiPolygon",
           "LineString",
           "MultiLineString",
-      ]:
+      ):
         geom_clip = geom.intersection(inner_area)
         if not geom_clip.is_empty:
           geom = geom_clip
 
       pt = (
           geom.interpolate(0.5, normalized=True)
-          if geom.geom_type in ["LineString", "MultiLineString"]
+          if geom.geom_type in ("LineString", "MultiLineString")
           else (
               geom.representative_point()
-              if geom.geom_type in ["Polygon", "MultiPolygon"]
+              if geom.geom_type in ("Polygon", "MultiPolygon")
               else geom
           )
       )
       x, y = pt.x, pt.y
 
       for mod in txt_overrides:
-        if t1 == mod["name"] and (not mod["icon"] or mod["icon"] == cat):
-          x += mod["offsetlon"]
-          y += mod["offsetlat"]
-          if mod["setlon"] != 0:
-            x = mod["setlon"]
-          if mod["setlat"] != 0:
-            y = mod["setlat"]
-          if mod["replacename"]:
-            t1 = mod["replacename"]
+        if t1 == mod.get("name") and (
+            not mod.get("icon") or mod.get("icon") == cat
+        ):
+          x += mod.get("offsetlon")
+          y += mod.get("offsetlat")
+          if mod.get("setlon") != 0:
+            x = mod.get("setlon")
+          if mod.get("setlat") != 0:
+            y = mod.get("setlat")
+          if mod.get("replacename"):
+            t1 = mod.get("replacename")
 
       candidates.append({
           "cat": cat,
@@ -104,24 +170,27 @@ def draw_points_and_labels(
           "marker": marker,
           "msize": msize * (symscale ** 2),
           "has_icon": has_icon,
+          "custom_color": custom_col,
+          "custom_edgecolor": custom_ecol,
+          "custom_bg_marker": custom_bg_marker,
+          "custom_bg_color": custom_bg_col,
       })
 
   # Deduplication within LABEL_DEDUP_RADIUS_M
-  candidates.sort(key=lambda c: c["prio"], reverse=True)
+  candidates.sort(key=lambda c: c.get("prio"), reverse=True)
   dedup = []
   for item in candidates:
-    if item["t1"] and any(
-        e["t1"] == item["t1"]
-        and math.hypot(item["x"] - e["x"], item["y"] - e["y"])
+    if item.get("t1") and any(
+        e.get("t1") == item.get("t1")
+        and math.hypot(item.get("x") - e.get("x"), item.get("y") - e.get("y"))
         <= LABEL_DEDUP_RADIUS_M
         for e in dedup
     ):
       item["t1"], item["t2"] = "", ""
-      if not item["has_icon"]:
+      if not item.get("has_icon"):
         continue
     dedup.append(item)
-
-  # Collision detection + frame border check
+  # Collision detection and frame border check
   occ_boxes = []
   if start_pt is not None:
     sx, sy = start_pt
@@ -140,16 +209,16 @@ def draw_points_and_labels(
   drawn_count = 0
 
   for item in dedup:
-    x, y = item["x"], item["y"]
+    x, y = item.get("x"), item.get("y")
     fsize_base, fweight, fstyle, col = TOPO_FONT_STYLES.get(
-        item["font"], TOPO_FONT_STYLES["Text4"]
+        item.get("font"), TOPO_FONT_STYLES.get("Text4")
     )
     fsize = fsize_base * symscale
-    text = f"{item['t1']}\n{item['t2']}".strip()
+    text = f"{item.get('t1')}\n{item.get('t2')}".strip()
 
     icon_box = None
-    if item["has_icon"] and item["marker"]:
-      r_m = (math.sqrt(item["msize"]) * 0.45) * pt_to_m
+    if item.get("has_icon") and item.get("marker"):
+      r_m = (math.sqrt(item.get("msize")) * 0.45) * pt_to_m
       icon_box = box(x - r_m, y - r_m, x + r_m, y + r_m)
       if inner_area is not None and not inner_area.contains(icon_box):
         continue
@@ -159,12 +228,12 @@ def draw_points_and_labels(
     lines_txt = text.split("\n") if text else []
     num_lines = len(lines_txt)
     r_ic_m = (
-        (math.sqrt(item["msize"]) * 0.5) * pt_to_m
-        if (item["has_icon"] and item["marker"])
+        (math.sqrt(item.get("msize")) * 0.5) * pt_to_m
+        if (item.get("has_icon") and item.get("marker"))
         else 0.0
     )
 
-    if item["has_icon"] and item["marker"]:
+    if item.get("has_icon") and item.get("marker"):
       y_txt = y + r_ic_m + (0.4 * symscale * scale / 1000.0)
       va_align = "bottom"
     else:
@@ -189,7 +258,7 @@ def draw_points_and_labels(
       ):
         text, text_box = "", None
 
-    if not (item["has_icon"] and item["marker"]) and not text:
+    if not (item.get("has_icon") and item.get("marker")) and not text:
       continue
     if icon_box:
       occ_boxes.append(icon_box)
@@ -198,15 +267,17 @@ def draw_points_and_labels(
 
     drawn_count += 1
 
-    if item["has_icon"] and item["marker"]:
-      if item["cat"] == "icon_parking":
+    if item.get("has_icon") and item.get("marker"):
+      cat_id = item.get("cat")
+      m_sz = item.get("msize")
+      if cat_id == "icon_parking":
         ax.scatter(
             x,
             y,
             marker="s",
             color="#0054ff",
             edgecolor="#ffffff",
-            s=item["msize"],
+            s=m_sz,
             zorder=110,
             linewidths=0.6 * symscale,
         )
@@ -221,42 +292,42 @@ def draw_points_and_labels(
             va="center_baseline",
             zorder=111,
         )
-      elif item["cat"] == "hospital":
+      elif cat_id == "hospital":
         ax.scatter(
             x,
             y,
             marker="s",
             color="#bf0000",
             edgecolor="#ffffff",
-            s=item["msize"],
+            s=m_sz,
             zorder=110,
             linewidths=0.6 * symscale,
         )
-        r_m = (math.sqrt(item["msize"]) * 0.28) * pt_to_m
+        r_m = (math.sqrt(m_sz) * 0.28) * pt_to_m
         ax.plot(
-            [x - r_m, x + r_m],
-            [y, y],
+            (x - r_m, x + r_m),
+            (y, y),
             color="#ffffff",
             linewidth=0.75 * symscale,
             solid_capstyle="butt",
             zorder=111,
         )
         ax.plot(
-            [x, x],
-            [y - r_m, y + r_m],
+            (x, x),
+            (y - r_m, y + r_m),
             color="#ffffff",
             linewidth=0.75 * symscale,
             solid_capstyle="butt",
             zorder=111,
         )
-      elif item["cat"] == "helipad":
+      elif cat_id == "helipad":
         ax.scatter(
             x,
             y,
             marker="o",
             color="#000000",
             edgecolor="#ffffff",
-            s=item["msize"],
+            s=m_sz,
             zorder=110,
             linewidths=0.6 * symscale,
         )
@@ -271,8 +342,8 @@ def draw_points_and_labels(
             va="center_baseline",
             zorder=111,
         )
-      elif item["cat"] in ("barrier_gate", "barrier"):
-        s_ban = max(item["msize"], 28.0 * (symscale ** 2))
+      elif cat_id in ("barrier_gate", "barrier"):
+        s_ban = max(m_sz, 28.0 * (symscale ** 2))
         ax.scatter(
             x,
             y,
@@ -285,56 +356,85 @@ def draw_points_and_labels(
         )
         r_m = (math.sqrt(s_ban) * 0.27) * pt_to_m
         ax.plot(
-            [x - r_m, x + r_m],
-            [y, y],
+            (x - r_m, x + r_m),
+            (y, y),
             color="#ffffff",
             linewidth=0.85 * symscale,
             solid_capstyle="butt",
             zorder=111,
         )
-      elif item["cat"] == "aerodrome":
+      elif cat_id == "aerodrome":
         ax.scatter(
             x,
             y,
             marker="s",
             color="#000000",
             edgecolor="#ffffff",
-            s=item["msize"],
+            s=m_sz,
             zorder=110,
             linewidths=0.6 * symscale,
         )
         ax.scatter(
             x,
             y,
-            marker=item["marker"],
+            marker=item.get("marker"),
             color="#ffffff",
-            s=item["msize"] * 0.48,
+            s=m_sz * 0.48,
             zorder=111,
             linewidths=0.1 * symscale,
         )
-      elif item["cat"] == "spring":
+      elif cat_id == "spring":
         ax.scatter(
             x,
             y,
             marker="o",
             facecolors="none",
             edgecolors=col,
-            s=item["msize"],
+            s=m_sz,
             zorder=110,
             linewidths=1.05 * symscale,
         )
       else:
-        c_ic = "#bf0000" if item["cat"] == "alpine_hut" else col
-        lw_ic = 0.0 if item["cat"] == "historic_castle" else 0.95 * symscale
-        ax.scatter(
-            x,
-            y,
-            marker=item["marker"],
-            color=c_ic,
-            s=item["msize"],
-            zorder=110,
-            linewidths=lw_ic,
-        )
+        bg_m = item.get("custom_bg_marker")
+        bg_c = item.get("custom_bg_color")
+        if bg_m and bg_c and bg_c.lower() != "none":
+          ax.scatter(
+              x,
+              y,
+              marker=bg_m,
+              color=bg_c,
+              edgecolor="#ffffff",
+              s=m_sz,
+              zorder=110,
+              linewidths=0.5 * symscale,
+          )
+          ax.scatter(
+              x,
+              y,
+              marker=item.get("marker"),
+              color=item.get("custom_color") or "#ffffff",
+              s=m_sz * 0.48,
+              zorder=111,
+              linewidths=0.1 * symscale,
+          )
+        else:
+          c_ic = (
+              item.get("custom_color")
+              if item.get("custom_color")
+              else ("#bf0000" if cat_id == "alpine_hut" else col)
+          )
+          ec_ic = item.get("custom_edgecolor")
+          lw_ic = 0.0 if cat_id == "historic_castle" else 0.95 * symscale
+          scatter_kw = dict(
+              marker=item.get("marker"),
+              color=c_ic,
+              s=m_sz,
+              zorder=110,
+              linewidths=lw_ic,
+          )
+          if ec_ic and ec_ic.lower() != "none":
+            scatter_kw["edgecolors"] = ec_ic
+          ax.scatter(x, y, **scatter_kw)
 
     if text:
       t = ax.text(
@@ -350,7 +450,7 @@ def draw_points_and_labels(
           zorder=115,
       )
 
-      if item["cat"] == "TextHiking3":
+      if item.get("cat") == "TextHiking3":
         t.set_bbox(
             dict(
                 boxstyle="round,pad=0.18",
@@ -359,7 +459,7 @@ def draw_points_and_labels(
                 lw=0.6 * symscale,
             )
         )
-      elif item["cat"] == "TextBike3":
+      elif item.get("cat") == "TextBike3":
         t.set_bbox(
             dict(
                 boxstyle="round,pad=0.18",
@@ -368,7 +468,7 @@ def draw_points_and_labels(
                 lw=0.6 * symscale,
             )
         )
-      elif item["cat"] == "TextRoad":
+      elif item.get("cat") == "TextRoad":
         t.set_bbox(
             dict(
                 boxstyle="square,pad=0.18",

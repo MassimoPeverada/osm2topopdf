@@ -1,10 +1,21 @@
+import math
+import re
 from matplotlib.legend_handler import HandlerBase
 from matplotlib.lines import Line2D
 from matplotlib.patches import Circle, Patch, Rectangle
 import matplotlib.patheffects as PathEffects
 from matplotlib.text import Text
+from topo_custom import (
+    CustomCompositeNodeSymbol,
+    CustomHatchedAreaSymbol,
+    HandlerCustomCompositeNode,
+    HandlerCustomHatchedArea,
+    build_custom_legend_groups,
+)
 from topo_symbols import TOPO_MARKERS
-import re
+
+BASE_LEGEND_ITEM_COUNT = 54
+
 
 class _BoxSymbol:
 
@@ -37,19 +48,19 @@ class _HandlerTrackNormSymbol(HandlerBase):
     cy = ydescent + height * 0.5
     dy = height * 0.22
     x0, x1 = xdescent, xdescent + width
-    bg = Line2D([x0, x1], [cy, cy], color="#ffffff", lw=1.4, transform=trans)
+    bg = Line2D((x0, x1), (cy, cy), color="#ffffff", lw=1.4, transform=trans)
     top_edge = Line2D(
-        [x0, x1], [cy + dy, cy + dy], color="#000000", lw=0.55, transform=trans
+        (x0, x1), (cy + dy, cy + dy), color="#000000", lw=0.55, transform=trans
     )
     bot_edge = Line2D(
-        [x0, x1],
-        [cy - dy, cy - dy],
+        (x0, x1),
+        (cy - dy, cy - dy),
         color="#000000",
         lw=0.55,
         ls=(0, (3.2, 1.8)),
         transform=trans,
     )
-    return [bg, top_edge, bot_edge]
+    return (bg, top_edge, bot_edge)
 
 
 class _TrackRoughSymbol:
@@ -74,24 +85,24 @@ class _HandlerTrackRoughSymbol(HandlerBase):
     cy = ydescent + height * 0.5
     dy = height * 0.22
     x0, x1 = xdescent, xdescent + width
-    bg = Line2D([x0, x1], [cy, cy], color="#ffffff", lw=1.4, transform=trans)
+    bg = Line2D((x0, x1), (cy, cy), color="#ffffff", lw=1.4, transform=trans)
     top_edge = Line2D(
-        [x0, x1],
-        [cy + dy, cy + dy],
+        (x0, x1),
+        (cy + dy, cy + dy),
         color="#000000",
         lw=0.55,
         ls=(0, (3.0, 1.8)),
         transform=trans,
     )
     bot_edge = Line2D(
-        [x0, x1],
-        [cy - dy, cy - dy],
+        (x0, x1),
+        (cy - dy, cy - dy),
         color="#000000",
         lw=0.55,
         ls=(0, (3.0, 1.8)),
         transform=trans,
     )
-    return [bg, top_edge, bot_edge]
+    return (bg, top_edge, bot_edge)
 
 
 class _FunicularSymbol:
@@ -115,17 +126,17 @@ class _HandlerFunicularSymbol(HandlerBase):
   ):
     cy = ydescent + height * 0.5
     x0, x1 = xdescent, xdescent + width
-    line = Line2D([x0, x1], [cy, cy], color="#000000", lw=0.85, transform=trans)
+    line = Line2D((x0, x1), (cy, cy), color="#000000", lw=0.85, transform=trans)
     ticks = Line2D(
-        [x0, x1],
-        [cy, cy],
+        (x0, x1),
+        (cy, cy),
         color="#000000",
         lw=2.8,
         ls=(0, (0.6, 2.4)),
         solid_capstyle="butt",
         transform=trans,
     )
-    return [line, ticks]
+    return (line, ticks)
 
 
 class _DamSymbol:
@@ -150,23 +161,23 @@ class _HandlerDamSymbol(HandlerBase):
     cy = ydescent + height * 0.58
     x0, x1 = xdescent, xdescent + width
     line = Line2D(
-        [x0, x1],
-        [cy, cy],
+        (x0, x1),
+        (cy, cy),
         color="#000000",
         lw=1.1,
         solid_capstyle="butt",
         transform=trans,
     )
     teeth = Line2D(
-        [x0, x1],
-        [cy - height * 0.22, cy - height * 0.22],
+        (x0, x1),
+        (cy - height * 0.22, cy - height * 0.22),
         color="#000000",
         lw=1.5,
         ls=(0, (1.2, 2.4)),
         solid_capstyle="butt",
         transform=trans,
     )
-    return [line, teeth]
+    return (line, teeth)
 
 
 class _HandlerBoxSymbol(HandlerBase):
@@ -216,48 +227,48 @@ class _HandlerBoxSymbol(HandlerBase):
           transform=trans,
       )
       plane = Line2D(
-          [cx],
-          [cy],
-          marker=TOPO_MARKERS["airplane"],
+          (cx,),
+          (cy,),
+          marker=TOPO_MARKERS.get("airplane"),
           color="none",
           markerfacecolor="#ffffff",
           markeredgecolor="#ffffff",
           markersize=air_side * 0.78,
           transform=trans,
       )
-      return [patch_air, plane]
+      return (patch_air, plane)
 
     if orig_handle.letter == "+":
       r_cross = side * 0.28
       cross_h = Line2D(
-          [cx - r_cross, cx + r_cross],
-          [cy, cy],
+          (cx - r_cross, cx + r_cross),
+          (cy, cy),
           color="#ffffff",
           lw=0.75,
           solid_capstyle="butt",
           transform=trans,
       )
       cross_v = Line2D(
-          [cx, cx],
-          [cy - r_cross, cy + r_cross],
+          (cx, cx),
+          (cy - r_cross, cy + r_cross),
           color="#ffffff",
           lw=0.75,
           solid_capstyle="butt",
           transform=trans,
       )
-      return [patch, cross_h, cross_v]
+      return (patch, cross_h, cross_v)
 
     if orig_handle.letter == "-":
       r_bar = side * 0.27
       bar = Line2D(
-          [cx - r_bar, cx + r_bar],
-          [cy, cy],
+          (cx - r_bar, cx + r_bar),
+          (cy, cy),
           color="#ffffff",
           lw=0.80,
           solid_capstyle="butt",
           transform=trans,
       )
-      return [patch, bar]
+      return (patch, bar)
 
     txt = Text(
         cx,
@@ -270,7 +281,7 @@ class _HandlerBoxSymbol(HandlerBase):
         va="center_baseline",
         transform=trans,
     )
-    return [patch, txt]
+    return (patch, txt)
 
 
 class _AerialwaySymbol:
@@ -296,17 +307,17 @@ class _HandlerAerialwaySymbol(HandlerBase):
     x0 = xdescent
     x1 = xdescent + width
     base_line = Line2D(
-        [x0, x1], [cy, cy], color="#000000", lw=0.65, transform=trans
+        (x0, x1), (cy, cy), color="#000000", lw=0.65, transform=trans
     )
     squares = Line2D(
-        [x0, x1],
-        [cy, cy],
+        (x0, x1),
+        (cy, cy),
         color="#000000",
         lw=2.3,
         ls=(0, (0.8, 3.8)),
         transform=trans,
     )
-    return [base_line, squares]
+    return (base_line, squares)
 
 
 class _RailwaySymbol:
@@ -332,23 +343,23 @@ class _HandlerRailwaySymbol(HandlerBase):
     x0 = xdescent
     x1 = xdescent + width
     black_edge = Line2D(
-        [x0, x1],
-        [cy, cy],
+        (x0, x1),
+        (cy, cy),
         color="#000000",
         lw=1.45,
         solid_capstyle="butt",
         transform=trans,
     )
     white_dashes = Line2D(
-        [x0, x1],
-        [cy, cy],
+        (x0, x1),
+        (cy, cy),
         color="#ffffff",
         lw=0.90,
         ls=(0, (3.2, 3.2)),
         solid_capstyle="butt",
         transform=trans,
     )
-    return [black_edge, white_dashes]
+    return (black_edge, white_dashes)
 
 
 class _FlagSymbol:
@@ -376,8 +387,8 @@ class _HandlerFlagSymbol(HandlerBase):
     y0 = ydescent + height * 0.5 - h_tot * 0.5
     artists = [
         Line2D(
-            [x0, x0],
-            [y0, y0 + h_tot],
+            (x0, x0),
+            (y0, y0 + h_tot),
             color="#000000",
             lw=1.1,
             transform=trans,
@@ -398,9 +409,26 @@ class _HandlerFlagSymbol(HandlerBase):
             )
         )
     return artists
+def estimate_min_legend_height_mm(
+    scale=25000, custom_styles=None, has_meta=True, credit_line_count=6
+):
+  c_lines, c_areas, c_nodes = build_custom_legend_groups(
+      custom_styles, map_scale=scale
+  )
+  total_items = BASE_LEGEND_ITEM_COUNT + len(c_lines) + len(c_areas) + len(c_nodes)
+  rows_2col = math.ceil(total_items / 2.0)
+
+  font_pt = 4.55
+  spacing = 0.38
+  header_pt = (9.0 * 1.45) + (7.2 * 1.45) + ((5.2 * 1.65) if has_meta else 4.0)
+  legend_pt = (rows_2col * font_pt * (1.35 + spacing)) + (font_pt * 1.2)
+  credits_pt = (max(1, credit_line_count) * 5.2 * 1.32) + 6.0
+
+  total_pt = header_pt + legend_pt + credits_pt
+  return math.ceil((total_pt * 25.4 / 72.0) * 10.0) / 10.0
 
 
-def compute_legend_layout(map_h_mm=0.0):
+def compute_legend_layout(map_h_mm=0.0, min_2col_h_mm=138.0):
   if map_h_mm >= 198.0:
     return {
         "ncol": 1,
@@ -412,7 +440,7 @@ def compute_legend_layout(map_h_mm=0.0):
   return {
       "ncol": 2,
       "w_mm": 98.0,
-      "h_mm": max(map_h_mm, 138.0),
+      "h_mm": max(map_h_mm, min_2col_h_mm),
       "font": 4.55,
       "spacing": 0.38,
   }
@@ -428,8 +456,9 @@ def _legend_road(col_fill, lw_fill, lw_border, label, ls="-", alpha=1.0):
   return line
 
 
-REPO_URL = "https://github.com/MassimoPeverada/osm2topopdf"
-OSM_COPYRIGHT_URL = "https://www.openstreetmap.org/copyright"
+REPO_URL = "https://github.com" + chr(47) + "MassimoPeverada/osm2topopdf"
+OSM_COPYRIGHT_URL = "https://openstreetmap.org" + chr(47) + "copyright"
+
 
 def _parse_credit_line(line):
   """Return (visible_text, url_or_none) for a single credit line."""
@@ -437,18 +466,18 @@ def _parse_credit_line(line):
   if not s:
     return "", None
 
-  # 1. Markdown link syntax [Text](https://...)
+  # Markdown link syntax
   m_md = re.search(r"\[([^\]]+)\]\((https?://[^\s)]+)\)", s)
   if m_md:
     clean_text = s[:m_md.start()] + m_md.group(1) + s[m_md.end():]
     return clean_text, m_md.group(2)
 
-  # 2. Explicit http:// or https:// URL in the line
+  # Explicit http:// or https:// URL in the line
   m_url = re.search(r"(https?://[^\s)]+)", s)
   if m_url:
     return s, m_url.group(1)
 
-  # 3. Automatic fallback URLs for standard credit lines without explicit links
+  # Automatic fallback URLs for standard credit lines without explicit links
   low = s.lower()
   if "osm2topopdf" in low:
     return s, REPO_URL
@@ -471,20 +500,25 @@ def draw_legend(
     version="",
     dtmmain=100,
     dtmsec=25,
+    custom_styles=None,
 ):
 
   z = (0,)
 
+  c_lines, c_areas, c_nodes = build_custom_legend_groups(
+      custom_styles, map_scale=scale
+  )
+
   items = [
-      Line2D(z, z, color="#d90429", lw=2.4, label=strings["legend_itinerary"]),
-      _FlagSymbol(strings["legend_start"]),
+      Line2D(z, z, color="#d90429", lw=2.4, label=strings.get("legend_itinerary")),
+      _FlagSymbol(strings.get("legend_start")),
       Line2D(
           z,
           z,
           color="#d90429",
           lw=2.1,
           ls=(0, (3.2, 2.2)),
-          label=strings["legend_variant"],
+          label=strings.get("legend_variant"),
       ),
       Line2D(
           z,
@@ -492,7 +526,7 @@ def draw_legend(
           color="#e60000",
           lw=1.8,
           alpha=0.55,
-          label=strings["legend_hiking_route"],
+          label=strings.get("legend_hiking_route"),
       ),
       Line2D(
           z,
@@ -500,44 +534,44 @@ def draw_legend(
           color="#8e007a",
           lw=1.8,
           alpha=0.55,
-          label=strings["legend_bike_route"],
+          label=strings.get("legend_bike_route"),
       ),
-      _legend_road("#e890a0", 2.0, 2.8, strings["legend_motorway"]),
+      _legend_road("#e890a0", 2.0, 2.8, strings.get("legend_motorway")),
       _legend_road(
           "#e890a0",
           2.0,
           2.8,
-          strings["legend_motorway_tunnel"],
+          strings.get("legend_motorway_tunnel"),
           ls=(0, (2, 2)),
           alpha=0.75,
       ),
-      _legend_road("#fff65c", 1.7, 2.4, strings["legend_major_road"]),
+      _legend_road("#fff65c", 1.7, 2.4, strings.get("legend_major_road")),
       _legend_road(
           "#fff65c",
           1.7,
           2.4,
-          strings["legend_major_road_tunnel"],
+          strings.get("legend_major_road_tunnel"),
           ls=(0, (2, 2)),
           alpha=0.75,
       ),
-      _legend_road("#ffffff", 1.0, 1.45, strings["legend_local_road"]),
+      _legend_road("#ffffff", 1.0, 1.45, strings.get("legend_local_road")),
       _legend_road(
           "#ffffff",
           1.0,
           1.45,
-          strings["legend_local_road_tunnel"],
+          strings.get("legend_local_road_tunnel"),
           ls=(0, (2, 2)),
           alpha=0.75,
       ),
-      _TrackNormSymbol(strings["legend_track_norm"]),
-      _TrackRoughSymbol(strings["legend_track_rough"]),
+      _TrackNormSymbol(strings.get("legend_track_norm")),
+      _TrackRoughSymbol(strings.get("legend_track_rough")),
       Line2D(
           z,
           z,
           color="#000000",
           lw=0.6,
           ls=(0, (2.5, 2.5)),
-          label=strings["legend_footpath"],
+          label=strings.get("legend_footpath"),
       ),
       Line2D(
           z,
@@ -545,18 +579,18 @@ def draw_legend(
           color="#0054ff",
           lw=0.9,
           ls=(0, (2.5, 2.1)),
-          label=strings["legend_cycleway"],
+          label=strings.get("legend_cycleway"),
       ),
-      _RailwaySymbol(strings["legend_railway"]),
-      _AerialwaySymbol(strings["legend_aerialway"]),
-      _DamSymbol(strings["legend_dam"]),
-      Line2D(z, z, color="#5cc2d1", lw=0.9, label=strings["legend_waterway"]),
+      _RailwaySymbol(strings.get("legend_railway")),
+      _AerialwaySymbol(strings.get("legend_aerialway")),
+      _DamSymbol(strings.get("legend_dam")),
+      Line2D(z, z, color="#5cc2d1", lw=0.9, label=strings.get("legend_waterway")),
       Line2D(
           z,
           z,
           color="#c85a00",
           lw=0.65,
-          label=strings["legend_contour_major"].format(dtmmain=dtmmain),
+          label=strings.get("legend_contour_major").format(dtmmain=dtmmain),
       ),
       Line2D(
           z,
@@ -564,161 +598,162 @@ def draw_legend(
           color="#d98a2b",
           lw=0.3,
           alpha=0.65,
-          label=strings["legend_contour_minor"].format(dtmsec=dtmsec),
+          label=strings.get("legend_contour_minor").format(dtmsec=dtmsec),
       ),
-
+      *c_lines,
       Patch(
           facecolor="#80ed99",
           alpha=0.35,
           edgecolor="#007f5f",
           linewidth=1.2,
           linestyle=(0, (5, 2, 1.5, 2)),
-          label=strings["legend_park"],
+          label=strings.get("legend_park"),
       ),
-      Patch(facecolor="#ace5b6", edgecolor="none", label=strings["legend_forest"]),
-      Patch(facecolor="#dff0cf", edgecolor="none", label=strings["legend_meadow"]),
+      Patch(facecolor="#ace5b6", edgecolor="none", label=strings.get("legend_forest")),
+      Patch(facecolor="#dff0cf", edgecolor="none", label=strings.get("legend_meadow")),
       Patch(
           facecolor="#f2fae3",
           edgecolor="#d8e2c8",
-          label=strings["legend_farmland"],
+          label=strings.get("legend_farmland"),
       ),
-      Patch(facecolor="#d8e8c8", edgecolor="none", label=strings["legend_scrub"]),
+      Patch(facecolor="#d8e8c8", edgecolor="none", label=strings.get("legend_scrub")),
       Patch(
-          facecolor="#f7e7b4", edgecolor="#e0c989", label=strings["legend_sand"]
-      ),
-      Patch(
-          facecolor="#e0fbfc", edgecolor="#90e0ef", label=strings["legend_glacier"]
+          facecolor="#f7e7b4", edgecolor="#e0c989", label=strings.get("legend_sand")
       ),
       Patch(
-          facecolor="#e6dedb", edgecolor="#b5aca9", label=strings["legend_rock"]
+          facecolor="#e0fbfc", edgecolor="#90e0ef", label=strings.get("legend_glacier")
       ),
       Patch(
-          facecolor="#bae8ff", edgecolor="#5cc2d1", label=strings["legend_water"]
+          facecolor="#e6dedb", edgecolor="#b5aca9", label=strings.get("legend_rock")
       ),
       Patch(
-          facecolor="#cdeef7", edgecolor="#7cc6de", label=strings["legend_wetland"]
+          facecolor="#bae8ff", edgecolor="#5cc2d1", label=strings.get("legend_water")
+      ),
+      Patch(
+          facecolor="#cdeef7", edgecolor="#7cc6de", label=strings.get("legend_wetland")
       ),
       Patch(
           facecolor="#d9f2d9",
           edgecolor="#52b788",
-          label=strings["legend_sports"],
+          label=strings.get("legend_sports"),
       ),
-      Patch(facecolor="#c9d6c8", edgecolor="#6c757d", label=strings["legend_cemetery"]),
+      Patch(facecolor="#c9d6c8", edgecolor="#6c757d", label=strings.get("legend_cemetery")),
       Patch(
           facecolor="#f5d0d0",
           edgecolor="#c9184a",
           linestyle=(0, (4, 2)),
-          label=strings["legend_military"],
+          label=strings.get("legend_military"),
       ),
-      Patch(facecolor="#c2995d", edgecolor="#2b2d42", label=strings["legend_building"]),
+      Patch(facecolor="#c2995d", edgecolor="#2b2d42", label=strings.get("legend_building")),
       Patch(
-          facecolor="#d1d1d1", edgecolor="none", label=strings["legend_urban"]
+          facecolor="#d1d1d1", edgecolor="none", label=strings.get("legend_urban")
       ),
+      *c_areas,
       Line2D(
           z,
           z,
-          marker=TOPO_MARKERS["church"],
+          marker=TOPO_MARKERS.get("church"),
           color="w",
           markeredgecolor="#000",
           markerfacecolor="#000",
           markersize=5.5,
-          label=strings["legend_church"],
+          label=strings.get("legend_church"),
       ),
       Line2D(
           z,
           z,
-          marker=TOPO_MARKERS["train"],
+          marker=TOPO_MARKERS.get("train"),
           color="w",
           markeredgecolor="#000",
           markerfacecolor="#000",
           markersize=5.5,
-          label=strings["legend_station"],
+          label=strings.get("legend_station"),
       ),
       Line2D(
           z,
           z,
-          marker=TOPO_MARKERS["castle"],
+          marker=TOPO_MARKERS.get("castle"),
           color="w",
           markeredgecolor="none",
           markeredgewidth=0.0,
           markerfacecolor="#000000",
           markersize=6.2,
-          label=strings["legend_castle"],
+          label=strings.get("legend_castle"),
       ),
       _BoxSymbol("square", "#bf0000", "+"),
       _BoxSymbol("square", "#000000", "AIRPLANE"),
       Line2D(
           z,
           z,
-          marker=TOPO_MARKERS["viewpoint"],
+          marker=TOPO_MARKERS.get("viewpoint"),
           color="w",
           markeredgecolor="#000",
           markersize=5.5,
-          label=strings["legend_viewpoint"],
+          label=strings.get("legend_viewpoint"),
       ),
       Line2D(
           z,
           z,
-          marker=TOPO_MARKERS["alpine_hut"],
+          marker=TOPO_MARKERS.get("alpine_hut"),
           color="w",
           markerfacecolor="#bf0000",
           markeredgecolor="#bf0000",
           markersize=5.5,
-          label=strings["legend_alpine_hut"],
+          label=strings.get("legend_alpine_hut"),
       ),
       Line2D(
           z,
           z,
-          marker=TOPO_MARKERS["golf"],
+          marker=TOPO_MARKERS.get("golf"),
           color="w",
           markeredgecolor="#006100",
           markersize=5.5,
-          label=strings["legend_golf"],
+          label=strings.get("legend_golf"),
       ),
       Line2D(
           z,
           z,
-          marker=TOPO_MARKERS["tent"],
+          marker=TOPO_MARKERS.get("tent"),
           color="w",
           markeredgecolor="#000",
           markersize=5.5,
-          label=strings["legend_camp_site"],
+          label=strings.get("legend_camp_site"),
       ),
       Line2D(
           z,
           z,
-          marker=TOPO_MARKERS["landfill"],
+          marker=TOPO_MARKERS.get("landfill"),
           color="w",
           markeredgecolor="#000",
           markersize=5.5,
-          label=strings["legend_landfill"],
+          label=strings.get("legend_landfill"),
       ),
       Line2D(
           z,
           z,
-          marker=TOPO_MARKERS["quarry"],
+          marker=TOPO_MARKERS.get("quarry"),
           color="w",
           markeredgecolor="#000",
           markersize=4.5,
-          label=strings["legend_quarry"],
+          label=strings.get("legend_quarry"),
       ),
       Line2D(
           z,
           z,
-          marker=TOPO_MARKERS["antenna"],
+          marker=TOPO_MARKERS.get("antenna"),
           color="w",
           markeredgecolor="#000",
           markersize=5.5,
-          label=strings["legend_tower"],
+          label=strings.get("legend_tower"),
       ),
       Line2D(
           z,
           z,
-          marker=TOPO_MARKERS["wayside_cross"],
+          marker=TOPO_MARKERS.get("wayside_cross"),
           color="w",
           markeredgecolor="#000",
           markersize=5,
-          label=strings["legend_wayside_cross"],
+          label=strings.get("legend_wayside_cross"),
       ),
       Line2D(
           z,
@@ -727,27 +762,27 @@ def draw_legend(
           color="w",
           markerfacecolor="#000",
           markersize=4.5,
-          label=strings["legend_peak"],
+          label=strings.get("legend_peak"),
       ),
       Line2D(
           z,
           z,
-          marker=TOPO_MARKERS["saddle"],
+          marker=TOPO_MARKERS.get("saddle"),
           color="w",
           markeredgecolor="#000",
           markersize=5.5,
-          label=strings["legend_saddle"],
+          label=strings.get("legend_saddle"),
       ),
       _BoxSymbol("square", "#0054ff", "P"),
       Line2D(
           z,
           z,
-          marker=TOPO_MARKERS["drop"],
+          marker=TOPO_MARKERS.get("drop"),
           color="w",
           markerfacecolor="#0054ff",
           markeredgecolor="#0054ff",
           markersize=5,
-          label=strings["legend_fountain"],
+          label=strings.get("legend_fountain"),
       ),
       Line2D(
           z,
@@ -758,25 +793,25 @@ def draw_legend(
           markeredgecolor="#0054ff",
           markeredgewidth=1.05,
           markersize=4.5,
-          label=strings["legend_spring"],
+          label=strings.get("legend_spring"),
       ),
       Line2D(
           z,
           z,
-          marker=TOPO_MARKERS["ford"],
+          marker=TOPO_MARKERS.get("ford"),
           color="w",
           markeredgecolor="#0054ff",
           markersize=5,
-          label=strings["legend_ford"],
+          label=strings.get("legend_ford"),
       ),
       Line2D(
           z,
           z,
-          marker=TOPO_MARKERS["cave"],
+          marker=TOPO_MARKERS.get("cave"),
           color="w",
           markeredgecolor="#000",
           markersize=5,
-          label=strings["legend_cave"],
+          label=strings.get("legend_cave"),
       ),
       _BoxSymbol("circle", "#bf0000", "-"),
       Line2D(
@@ -786,24 +821,25 @@ def draw_legend(
           color="w",
           markerfacecolor="#000",
           markersize=4,
-          label=strings["legend_poi"],
+          label=strings.get("legend_poi"),
       ),
       _BoxSymbol("circle", "#000000", "H"),
+      *c_nodes,
   ]
 
   labels = []
   for v in items:
     if isinstance(v, _BoxSymbol):
       if v.letter == "+":
-        labels.append(strings["legend_hospital"])
+        labels.append(strings.get("legend_hospital"))
       elif v.letter == "P":
-        labels.append(strings["legend_parking"])
+        labels.append(strings.get("legend_parking"))
       elif v.letter == "H":
-        labels.append(strings["legend_helipad"])
+        labels.append(strings.get("legend_helipad"))
       elif v.letter == "-":
-        labels.append(strings["legend_gate"])
+        labels.append(strings.get("legend_gate"))
       elif v.letter == "AIRPLANE":
-        labels.append(strings["legend_aerodrome"])
+        labels.append(strings.get("legend_aerodrome"))
     elif isinstance(
         v,
         (
@@ -814,13 +850,15 @@ def draw_legend(
             _RailwaySymbol,
             _FunicularSymbol,
             _DamSymbol,
+            CustomHatchedAreaSymbol,
+            CustomCompositeNodeSymbol,
         ),
     ):
       labels.append(v.label)
     else:
       labels.append(v.get_label())
 
-  legend_h_pt = max(1.0, layout["h_mm"] * 72.0 / 25.4)
+  legend_h_pt = max(1.0, layout.get("h_mm") * 72.0 / 25.4)
   y_cursor = 0.994
 
   ax_l.text(0.0, y_cursor, map_title, fontsize=9.0, fontweight="bold", va="top")
@@ -830,7 +868,7 @@ def draw_legend(
   ax_l.text(
       0.0,
       y_cursor,
-      f"{strings['scale_prefix']}{scale_str}",
+      f"{strings.get('scale_prefix')}{scale_str}",
       fontsize=7.2,
       fontweight="bold",
       va="top",
@@ -839,9 +877,9 @@ def draw_legend(
 
   meta_info = []
   if author:
-    meta_info.append(f"{strings['author_prefix']} {author}")
+    meta_info.append(f"{strings.get('author_prefix')} {author}")
   if date_str:
-    meta_info.append(f"{strings['date_prefix']} {date_str}")
+    meta_info.append(f"{strings.get('date_prefix')} {date_str}")
 
   if meta_info:
     ax_l.text(
@@ -870,24 +908,26 @@ def draw_legend(
           _RailwaySymbol: _HandlerRailwaySymbol(),
           _FunicularSymbol: _HandlerFunicularSymbol(),
           _DamSymbol: _HandlerDamSymbol(),
+          CustomHatchedAreaSymbol: HandlerCustomHatchedArea(),
+          CustomCompositeNodeSymbol: HandlerCustomCompositeNode(),
       },
       loc="upper left",
       bbox_to_anchor=(-0.02, y_legend),
-      ncol=layout["ncol"],
+      ncol=layout.get("ncol"),
       columnspacing=0.65,
       handlelength=1.4,
       handletextpad=0.45,
       frameon=False,
-      fontsize=layout["font"],
-      labelspacing=layout["spacing"],
+      fontsize=layout.get("font"),
+      labelspacing=layout.get("spacing"),
   )
 
-  credits = credits_text.strip() or strings["default_credits"].format(
+  credits = credits_text.strip() or strings.get("default_credits").format(
       version=version, dtmsec=dtmsec, utm=utm_label
   )
 
   credit_lines = [ln for ln in credits.splitlines() if ln.strip()]
-  legend_h_pt = max(1.0, layout["h_mm"] * 72.0 / 25.4)
+  legend_h_pt = max(1.0, layout.get("h_mm") * 72.0 / 25.4)
   font_pt = 5.2
   line_step = (font_pt * 1.32) / legend_h_pt
   y_pos = 0.005
@@ -906,4 +946,3 @@ def draw_legend(
         url=url_str,
     )
     y_pos += line_step
-

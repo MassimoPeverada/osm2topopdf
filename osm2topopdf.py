@@ -1,13 +1,13 @@
 """
 osm2topopdf - Topographic Georeferenced PDF Map Generator
 
-Utility by Massimo Peverada to make a georeferenced PDF from OSM data, given one or more GPX tracks, based on a FreeBASIC utility to convert OSM to DXF, ported to
-Python and integrated with the help of Gemini.
+Utility by Massimo Peverada to make a georeferenced PDF from OSM data, given one or more GPX tracks, based on a private FreeBASIC utility to convert OSM to DXF, ported to
+Python and developed with the help of Gemini.
 
 Released under GPLv3.
 """
 
-VERSION = "1.1.12"
+VERSION = "1.2.0"
 print(f"Starting osm2topopdf v{VERSION} cartographic engine...", flush=True)
 import argparse
 import configparser
@@ -21,53 +21,55 @@ import xml.etree.ElementTree as ET
 from dtm_contours import generate_contours_from_dtm
 import geopandas as gpd
 from i18n import load_language
-from legend import compute_legend_layout, draw_legend
+from legend import (
+    compute_legend_layout,
+    draw_legend,
+    estimate_min_legend_height_mm,
+)
 import matplotlib
 matplotlib.use("Agg")
 from matplotlib.patches import Rectangle
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
 from osm_loader import load_osm_data
+from topo_custom import load_custom_styles
 from shapely.geometry import LineString, box
 from topo_lines import draw_lines_and_contours
 from topo_points_labels import draw_points_and_labels
 from topo_polygons import draw_topo_polygons
 
-INI_TEMPLATE = """# Default configuration for osm2topopdf
-# Values set here are used automatically and can be overridden via command-line arguments.
-
-[PATHS]
-inosm = 
-outosm = section.osm
-dtm = 
-contours = contour_lines.osm
-exclude = names.txt
-filters = osmfilters.txt
-labels = labels.txt
-
-[MAP]
-scale = 25000
-pad = 500
-dtmmain = 100
-dtmsec = 25
-symscale = auto
-utm = auto
-grid = off
-lang = en
-author = 
-
-[CREDITS]
-# Optional language-specific credits can be added using text_<lang> (e.g., text_it = ...)
-# and will be used automatically when running with -lang <lang> (e.g., -lang it).
-text = Generated with osm2topopdf v{VERSION}
-	https://github.com/MassimoPeverada/osm2topopdf
-	Map data: © OpenStreetMap contributors (ODbL License)
-	https://www.openstreetmap.org/copyright
-	Contour lines (eq. {dtmsec} m) based on Digital Terrain Model...
-	Projection: WGS 84 / {UTM}
-
-"""
-
+INI_TEMPLATE = (
+    "# Default configuration for osm2topopdf\n"
+    "# Values set here are used automatically and can be overridden via command-line arguments.\n\n"
+    "[PATHS]\n"
+    "inosm = \n"
+    "outosm = section.osm\n"
+    "dtm = \n"
+    "contours = contour_lines.osm\n"
+    "exclude = names.txt\n"
+    "filters = osmfilters.txt\n"
+    "labels = labels.txt\n"
+    "custom = custom.txt\n\n"
+    "[MAP]\n"
+    "scale = 25000\n"
+    "pad = 500\n"
+    "dtmmain = 100\n"
+    "dtmsec = 25\n"
+    "symscale = auto\n"
+    "utm = auto\n"
+    "grid = off\n"
+    "lang = en\n"
+    "author = \n\n"
+    "[CREDITS]\n"
+    "# Optional language-specific credits can be added using text_<lang> (e.g., text_it = ...)\n"
+    "# and will be used automatically when running with -lang <lang> (e.g., -lang it).\n"
+    "text = Generated with osm2topopdf v{VERSION}\n"
+    "\thttps://github.com" + chr(47) + "MassimoPeverada/osm2topopdf\n"
+    "\tMap data: © OpenStreetMap contributors (ODbL License)\n"
+    "\thttps://openstreetmap.org" + chr(47) + "copyright\n"
+    "\tContour lines (eq. {dtmsec} m) based on Digital Terrain Model...\n"
+    "\tProjection: WGS 84 / {UTM}\n\n"
+)
 
 
 def load_or_create_ini(ini_path):
@@ -129,6 +131,7 @@ def parse_args():
   def_exclude = cfg.get("PATHS", "exclude", fallback="names.txt")
   def_filters = cfg.get("PATHS", "filters", fallback="osmfilters.txt")
   def_labels = cfg.get("PATHS", "labels", fallback="labels.txt")
+  def_custom = cfg.get("PATHS", "custom", fallback="custom.txt")
   def_scale = cfg.getint("MAP", "scale", fallback=25000)
   def_pad = cfg.getfloat("MAP", "pad", fallback=500.0)
   def_dtmmain = cfg.getfloat("MAP", "dtmmain", fallback=100.0)
@@ -213,7 +216,7 @@ def parse_args():
       "-debug",
       action="store_true",
       help=argparse.SUPPRESS,
-  )  
+  )
   parser.add_argument(
       "-pad",
       type=float,
@@ -251,7 +254,6 @@ def parse_args():
           "('@exclude: key=val1,val2 [; area<1000]')."
       ),
   )
-
   parser.add_argument(
       "-filters",
       default=def_filters,
@@ -260,11 +262,15 @@ def parse_args():
           "(e.g. 'amenity=hospital; emergency=first_aid; area < 1000; scale > 25000')."
       ),
   )
-
   parser.add_argument(
       "-labels",
       default=def_labels,
       help="File with custom label offset/priority rules.",
+  )
+  parser.add_argument(
+      "-custom",
+      default=def_custom,
+      help="File with custom node (max 100), line (max 50), and area (max 10) styling rules.",
   )
   parser.add_argument(
       "-outpdf",
@@ -324,37 +330,46 @@ def parse_args():
   def_grid_raw = cfg.get("MAP", "grid", fallback="off").strip().lower()
   args.show_grid = def_grid_raw in ("1", "true", "yes", "on")
   return args
-
-def load_gpx_track(gpx_path, utm_pref="auto"):
+def load_gpx_track(gpx_path, utm_pref="auto", target_epsg=None):
   if not os.path.exists(gpx_path):
     raise FileNotFoundError(f"GPX file not found: {gpx_path}")
   tree = ET.parse(gpx_path)
   root = tree.getroot()
 
   seg_lines = []
+  total_pts = 0
   for seg in root.findall(".//{*}trkseg"):
     coords = [
         (float(p.attrib["lon"]), float(p.attrib["lat"]))
         for p in seg.findall("{*}trkpt")
     ]
+    total_pts += len(coords)
     if len(coords) >= 2:
       seg_lines.append(LineString(coords))
 
   if not seg_lines:
     pts = root.findall(".//{*}trkpt") or root.findall(".//{*}rtept")
     coords = [(float(p.attrib["lon"]), float(p.attrib["lat"])) for p in pts]
+    total_pts = max(total_pts, len(coords))
     if len(coords) >= 2:
       seg_lines.append(LineString(coords))
 
   if not seg_lines:
-    raise ValueError(f"GPX track is empty or has fewer than 2 points: {gpx_path}")
+    raise ValueError(
+        f"GPX file '{gpx_path}' contains {total_pts} track point(s) "
+        "(at least 2 points are required to draw a track)."
+    )
 
   gdf_wgs = gpd.GeoDataFrame(geometry=seg_lines, crs="EPSG:4326")
   lon_min, lat_min, lon_max, lat_max = gdf_wgs.total_bounds
   lon_c = (lon_min + lon_max) / 2.0
   lat_c = (lat_min + lat_max) / 2.0
 
-  utm_epsg, utm_label = resolve_utm_zone(utm_pref, lon_c, lat_c)
+  if target_epsg:
+    utm_epsg = target_epsg
+    utm_label = ""
+  else:
+    utm_epsg, utm_label = resolve_utm_zone(utm_pref, lon_c, lat_c)
   return gdf_wgs.to_crs(utm_epsg), utm_epsg, utm_label
 
 
@@ -365,6 +380,65 @@ def _print_progress_bar(label, fraction):
   bar = "#" * filled + "-" * (width - filled)
   pct = int(round(fraction * 100.0))
   print(f"\r  {label}: [{bar}] {pct:3d}%", end="", flush=True)
+
+
+def _abort_if_empty_osm_clip(file_in, file_out, n_nodes, n_ways, n_rels):
+  if n_nodes == 0 and n_ways == 0 and n_rels == 0:
+    if os.path.exists(file_out):
+      try:
+        os.remove(file_out)
+      except OSError:
+        pass
+    print(
+        f"\n[ERROR] No OSM data found in '{file_in}' within the GPX bounding box.\n"
+        "        Check that the source OSM file (-inosm) covers the geographic area of the track.",
+        file=sys.stderr,
+        flush=True,
+    )
+    sys.exit(1)
+
+
+def _is_pid_running(pid):
+  """Return True if a process with the given PID is currently active."""
+  if pid <= 0:
+    return False
+  try:
+    # Signal 0 does not kill the process; it only checks if the PID exists
+    os.kill(pid, 0)
+  except ProcessLookupError:
+    return False
+  except PermissionError:
+    # Process exists but belongs to another user/privilege level
+    return True
+  except OSError:
+    return False
+  return True
+
+
+def _acquire_osm_lock(file_out):
+  """Create a lock file to prevent concurrent writes to the same -outosm file."""
+  lock_path = f"{file_out}.lock"
+  if os.path.exists(lock_path):
+    try:
+      with open(lock_path, "r", encoding="utf-8") as lf:
+        old_pid = int(lf.read().strip() or "0")
+    except (OSError, ValueError):
+      old_pid = 0
+    # Abort if another live instance is currently writing this output file
+    if _is_pid_running(old_pid):
+      raise RuntimeError(
+          f"Another osm2topopdf instance (PID {old_pid}) is already writing"
+          f" '{file_out}'."
+      )
+    # Remove stale lock file left behind by a crashed/killed process
+    try:
+      os.remove(lock_path)
+    except OSError:
+      pass
+  with open(lock_path, "w", encoding="utf-8") as lf:
+    lf.write(str(os.getpid()))
+  return lock_path
+
 
 
 def clip_with_pyosmium(file_in, file_out, xmin, ymin, xmax, ymax, utm_epsg):
@@ -414,13 +488,18 @@ def clip_with_pyosmium(file_in, file_out, xmin, ymin, xmax, ymax, utm_epsg):
       self.way_nodes = {}
       self.rel_members = {}
       self.count = 0
+      self.last_print = time.monotonic()
 
     def _update(self):
       self.count += 1
       if (self.count & 131071) == 0:
-        ratio = self.count / est_objects
-        frac = min(0.99, ratio / (1.0 + 0.12 * ratio))
-        _print_progress_bar("Pass 1/2 (scanning)", frac)
+        now = time.monotonic()
+        if now - self.last_print >= 30.0:
+          self.last_print = now
+          ratio = self.count / est_objects
+          frac = min(0.99, ratio / (1.0 + 0.12 * ratio))
+          _print_progress_bar("Pass 1/2 (scanning)", frac)
+
 
     def node(self, n):
       self._update()
@@ -513,10 +592,17 @@ def clip_with_pyosmium(file_in, file_out, xmin, ymin, xmax, ymax, utm_epsg):
   sel.rel_members.clear()
   sel.nodes_in_box.clear()
 
+  _abort_if_empty_osm_clip(
+      file_in, file_out, len(final_nodes), len(final_ways), len(final_rels)
+  )
+
+  # Write to a PID-specific temporary file first so the existing -outosm
+  # remains intact if interrupted (Ctrl+C) or if an error occurs
   base_out, ext_out = os.path.splitext(file_out)
-  tmp_out = f"{base_out}.tmp{ext_out}"
+  tmp_out = f"{base_out}_temp_{os.getpid()}{ext_out}"
   if os.path.exists(tmp_out):
     os.remove(tmp_out)
+
 
   writer = osmium.SimpleWriter(tmp_out)
 
@@ -525,13 +611,18 @@ def clip_with_pyosmium(file_in, file_out, xmin, ymin, xmax, ymax, utm_epsg):
     def __init__(self):
       super().__init__()
       self.count = 0
+      self.last_print = time.monotonic()
 
     def _update(self):
       self.count += 1
       if (self.count & 131071) == 0:
-        _print_progress_bar(
-            "Pass 2/2 (writing)", min(0.99, self.count / tot_objects)
-        )
+        now = time.monotonic()
+        if now - self.last_print >= 30.0:
+          self.last_print = now
+          _print_progress_bar(
+              "Pass 2/2 (writing)", min(0.99, self.count / tot_objects)
+          )
+
 
     def node(self, n):
       self._update()
@@ -610,14 +701,29 @@ def clip_with_pyosmium_fast(
       flush=True,
   )
 
-  _print_progress_bar("Pass 1/2 (fast scan)", 0.1)
+  total_size = max(1, os.path.getsize(file_in))
+  bytes_per_obj = 9.0 if file_in.lower().endswith(".pbf") else 110.0
+  est_objects = max(1.0, total_size / bytes_per_obj)
+
+  _print_progress_bar("Pass 1/2 (fast scan)", 0.0)
   nodes_in_box = set()
   nearby_nodes = set()
   way_nodes = {}
   rel_members = {}
+  count = 0
+  last_print = time.monotonic()
 
   for obj in osmium.FileProcessor(file_in):
+    count += 1
+    if (count & 131071) == 0:
+      now = time.monotonic()
+      if now - last_print >= 30.0:
+        last_print = now
+        ratio = count / est_objects
+        frac = min(0.99, ratio / (1.0 + 0.12 * ratio))
+        _print_progress_bar("Pass 1/2 (fast scan)", frac)
     if obj.is_node():
+
       loc = obj.location
       if loc.valid():
         lon = loc.lon
@@ -700,20 +806,39 @@ def clip_with_pyosmium_fast(
   rel_members.clear()
   nodes_in_box.clear()
 
+  _abort_if_empty_osm_clip(
+      file_in, file_out, len(final_nodes), len(final_ways), len(final_rels)
+  )
+
+  # Write to a PID-specific temporary file first so the existing -outosm
+  # remains intact if interrupted (Ctrl+C) or if an error occurs
   base_out, ext_out = os.path.splitext(file_out)
-  tmp_out = f"{base_out}.tmp{ext_out}"
+  tmp_out = f"{base_out}_temp_{os.getpid()}{ext_out}"
   if os.path.exists(tmp_out):
     os.remove(tmp_out)
 
-  _print_progress_bar("Pass 2/2 (C++ write)", 0.2)
+
+  _print_progress_bar("Pass 2/2 (C++ write)", 0.0)
   writer = osmium.SimpleWriter(tmp_out)
   all_ids = final_nodes | final_ways | final_rels
+  tot_write = max(1, len(all_ids))
+  w_count = 0
+  last_print_w = time.monotonic()
 
   try:
     for obj in osmium.FileProcessor(file_in).with_filter(
         osmium.filter.IdFilter(all_ids)
     ):
+      w_count += 1
+      if (w_count & 4095) == 0:
+        now = time.monotonic()
+        if now - last_print_w >= 30.0:
+          last_print_w = now
+          _print_progress_bar(
+              "Pass 2/2 (C++ write)", min(0.99, w_count / tot_write)
+          )
       if obj.is_node() and obj.id in final_nodes:
+
         writer.add_node(obj)
       elif obj.is_way() and obj.id in final_ways:
         writer.add_way(obj)
@@ -776,14 +901,14 @@ def georeference_pdf(
   lon_bl, lat_bl = tr.transform(xmin, ymin)  # Bottom-Left (South-West)
   lon_tl, lat_tl = tr.transform(xmin, ymax)  # Top-Left (North-West)
   lon_tr, lat_tr = tr.transform(xmax, ymax)  # Top-Right (North-East)
-  lon_br, lat_br = tr.transform(xmax, ymin)  # Bottom-Right (South-Est)
+  lon_br, lat_br = tr.transform(xmax, ymin)  # Bottom-Right (South-East)
 
   _, epsg_str = utm_epsg.split(":")
   epsg_num = int(epsg_str)
   zone = epsg_num % 100
   hemisphere = "North" if epsg_num < 32700 else "South"
   wkt_utm = (
-      f'PROJCS["WGS 84 / UTM zone {zone}{"N" if hemisphere == "North" else "S"}",'
+      f'PROJCS["WGS 84 ' + chr(47) + f' UTM zone {zone}{"N" if hemisphere == "North" else "S"}",'
       'GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],'
       'PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],'
       'PROJECTION["Transverse_Mercator"],'
@@ -806,28 +931,28 @@ def georeference_pdf(
   y1_pt = (margin_mm + body_h_mm) * mm_to_pt
 
   gcs = DictionaryObject({
-      NameObject("/Type"): NameObject("/PROJCS"),
-      NameObject("/EPSG"): NumberObject(epsg_num),
-      NameObject("/WKT"): TextStringObject(wkt_utm),
+      NameObject(chr(47) + "Type"): NameObject(chr(47) + "PROJCS"),
+      NameObject(chr(47) + "EPSG"): NumberObject(epsg_num),
+      NameObject(chr(47) + "WKT"): TextStringObject(wkt_utm),
   })
 
   measure = DictionaryObject({
-      NameObject("/Type"): NameObject("/Measure"),
-      NameObject("/Subtype"): NameObject("/GEO"),
-      NameObject("/GCS"): gcs,
-      NameObject("/Bounds"): ArrayObject([
+      NameObject(chr(47) + "Type"): NameObject(chr(47) + "Measure"),
+      NameObject(chr(47) + "Subtype"): NameObject(chr(47) + "GEO"),
+      NameObject(chr(47) + "GCS"): gcs,
+      NameObject(chr(47) + "Bounds"): ArrayObject([
           FloatObject(0.0), FloatObject(0.0),
           FloatObject(0.0), FloatObject(1.0),
           FloatObject(1.0), FloatObject(1.0),
           FloatObject(1.0), FloatObject(0.0),
       ]),
-      NameObject("/GPTS"): ArrayObject([
+      NameObject(chr(47) + "GPTS"): ArrayObject([
           FloatObject(lat_bl), FloatObject(lon_bl),
           FloatObject(lat_tl), FloatObject(lon_tl),
           FloatObject(lat_tr), FloatObject(lon_tr),
           FloatObject(lat_br), FloatObject(lon_br),
       ]),
-      NameObject("/LPTS"): ArrayObject([
+      NameObject(chr(47) + "LPTS"): ArrayObject([
           FloatObject(0.0), FloatObject(0.0),
           FloatObject(0.0), FloatObject(1.0),
           FloatObject(1.0), FloatObject(1.0),
@@ -836,18 +961,18 @@ def georeference_pdf(
   })
 
   vp = DictionaryObject({
-      NameObject("/Type"): NameObject("/Viewport"),
-      NameObject("/Name"): TextStringObject("Map"),
-      NameObject("/BBox"): ArrayObject([
+      NameObject(chr(47) + "Type"): NameObject(chr(47) + "Viewport"),
+      NameObject(chr(47) + "Name"): TextStringObject("Map"),
+      NameObject(chr(47) + "BBox"): ArrayObject([
           FloatObject(x0_pt),
           FloatObject(y0_pt),
           FloatObject(x1_pt),
           FloatObject(y1_pt),
       ]),
-      NameObject("/Measure"): measure,
+      NameObject(chr(47) + "Measure"): measure,
   })
 
-  page[NameObject("/VP")] = ArrayObject([vp])
+  page[NameObject(chr(47) + "VP")] = ArrayObject([vp])
   writer.add_page(page)
   if reader.metadata:
     writer.add_metadata(reader.metadata)
@@ -856,6 +981,32 @@ def georeference_pdf(
   with open(tmp_pdf, "wb") as f_out:
     writer.write(f_out)
   os.replace(tmp_pdf, pdf_path)
+
+
+def _resolve_final_credits(args, strings, active_lang, utm_label):
+  lang_credits = ""
+  if hasattr(args, "cfg") and args.cfg.has_section("CREDITS"):
+    lang_credits = args.cfg.get(
+        "CREDITS", f"text_{active_lang}", fallback=""
+    ).strip()
+
+  raw_credits = lang_credits or args.credits_text.strip()
+
+  if not raw_credits:
+    return strings["default_credits"].format(
+        version=VERSION,
+        dtmsec=int(round(args.dtmsec)),
+        utm=utm_label,
+    )
+  return (
+      raw_credits.replace("{VERSION}", VERSION)
+      .replace("{UTM}", utm_label)
+      .replace("UTM Zone 32N", utm_label)
+      .replace("UTM 32N", utm_label)
+      .replace("{dtmsec}", str(int(round(args.dtmsec))))
+      .replace("eq. 25 m", f"eq. {int(round(args.dtmsec))} m")
+  )
+
 def main():
   t_start = time.perf_counter()
   args = parse_args()
@@ -863,17 +1014,16 @@ def main():
   if args.date is None:
     now = datetime.now()
     if active_lang in ("it", "fr", "es"):
-      args.date = now.strftime("%d/%m/%Y")
+      args.date = now.strftime("%d" + chr(47) + "%m" + chr(47) + "%Y")
     elif active_lang == "de":
       args.date = now.strftime("%d.%m.%Y")
     else:
       args.date = now.strftime("%Y-%m-%d")
 
-
   if not args.outpdf.lower().endswith(".pdf"):
     args.outpdf += ".pdf"
 
-  # Verify early that the output PDF is not locked/open in another application (especially on Windows)
+  # Verify early that the output PDF is not locked or open in another application
   if os.path.exists(args.outpdf):
     tmp_check = args.outpdf + ".lockcheck"
     try:
@@ -921,11 +1071,16 @@ def main():
     sys.exit(1)
 
   print(
-      f"Scale 1:{args.scale} | Symbol/label scale factor (-symscale): {args.symscale_val} | Language: {active_lang}",
+      f"Scale 1:{args.scale} | Symbol" + chr(47) + f"label scale factor (-symscale): {args.symscale_val} | Language: {active_lang}",
       flush=True,
   )
   print(f"Loading GPX track: {args.track}", flush=True)
-  gdf_gpx, utm_epsg, utm_label = load_gpx_track(args.track, args.utm)
+  try:
+    gdf_gpx, utm_epsg, utm_label = load_gpx_track(args.track, args.utm)
+  except ValueError as exc:
+    print(f"[ERROR] {exc}", file=sys.stderr, flush=True)
+    sys.exit(1)
+
   gxmin, gymin, gxmax, gymax = gdf_gpx.total_bounds
 
   gdfs_var = []
@@ -938,7 +1093,11 @@ def main():
       )
       sys.exit(1)
     print(f"Loading GPX variant: {path_var}", flush=True)
-    gdf_v, _, _ = load_gpx_track(path_var, args.utm)
+    try:
+      gdf_v, _, _ = load_gpx_track(path_var, args.utm, target_epsg=utm_epsg)
+    except ValueError as exc:
+      print(f"[WARNING] {exc} Variant skipped.", flush=True)
+      continue
     gdfs_var.append(gdf_v)
     vxmin, vymin, vxmax, vymax = gdf_v.total_bounds
     gxmin = min(gxmin, vxmin)
@@ -951,17 +1110,63 @@ def main():
   xmax = math.ceil((gxmax + args.pad) / 1000.0) * 1000.0
   ymax = math.ceil((gymax + args.pad) / 1000.0) * 1000.0
 
-  print(
-      f"Bounding box {utm_label} ({utm_epsg}): X={int(xmin)} .. {int(xmax)}, Y={int(ymin)} .. {int(ymax)}",
-      flush=True,
+  custom_styles = load_custom_styles(args.custom)
+  final_credits = _resolve_final_credits(args, strings, active_lang, utm_label)
+  credit_lines = [ln for ln in final_credits.splitlines() if ln.strip()]
+  has_meta = bool(args.author or args.date)
+
+  min_legend_h_mm = estimate_min_legend_height_mm(
+      scale=args.scale,
+      custom_styles=custom_styles,
+      has_meta=has_meta,
+      credit_line_count=len(credit_lines),
   )
 
   map_w_mm = ((xmax - xmin) * 1000.0) / args.scale
   map_h_mm = ((ymax - ymin) * 1000.0) / args.scale
 
-  layout = compute_legend_layout(map_h_mm)
+  if map_h_mm < min_legend_h_mm:
+    min_span_m = (min_legend_h_mm * args.scale) / 1000.0
+    target_km = math.ceil(min_span_m / 1000.0)
+    curr_km = int(round((ymax - ymin) / 1000.0))
+    add_km = max(1, target_km - curr_km)
+    add_south_km = add_km // 2
+    add_north_km = add_km - add_south_km
+    new_ymin = ymin - add_south_km * 1000.0
+    new_ymax = ymax + add_north_km * 1000.0
+    new_map_h_mm = ((new_ymax - new_ymin) * 1000.0) / args.scale
+
+    print(
+        f"[WARNING] Map height ({map_h_mm:.1f} mm) is smaller than the minimum 2-column "
+        f"legend height ({min_legend_h_mm:.1f} mm).",
+        flush=True,
+    )
+    ans_fit = (
+        input(
+            f"Automatically expand vertical map bounds from {curr_km} km to {curr_km + add_km} km "
+            f"({new_map_h_mm:.1f} mm) to fit the legend cleanly? [y" + chr(47) + "N]: "
+        )
+        .strip()
+        .lower()
+    )
+    if ans_fit in ("y", "yes", "s", "si", "sì"):
+      ymin = new_ymin
+      ymax = new_ymax
+      map_h_mm = new_map_h_mm
+      print(
+          f"Adjusted vertical bounds to Y={int(ymin)} .. {int(ymax)} ({map_h_mm:.1f} mm).",
+          flush=True,
+      )
+
+  print(
+      f"Bounding box {utm_label} ({utm_epsg}): X={int(xmin)} .. {int(xmax)}, Y={int(ymin)} .. {int(ymax)}",
+      flush=True,
+  )
+
+  layout = compute_legend_layout(map_h_mm, min_2col_h_mm=min_legend_h_mm)
   margin_mm = 12.0
-  gap_mm = 5.0
+  # Leave extra horizontal clearance so right-edge X-axis tick labels never touch the legend
+  gap_mm = 7.5
   legend_w_mm = layout["w_mm"]
   legend_h_mm = layout["h_mm"]
 
@@ -979,7 +1184,7 @@ def main():
     )
     print(
         f"[ERROR] Resulting PDF page size ({tot_w_mm:.0f} x {tot_h_mm:.0f} mm) exceeds "
-        f"the maximum allowed PDF limit ({int(MAX_PDF_MM)} x {int(MAX_PDF_MM)} mm / 200 in).\n"
+        f"the maximum allowed PDF limit ({int(MAX_PDF_MM)} x {int(MAX_PDF_MM)} mm " + chr(47) + " 200 in).\n"
         f"        Increase -scale (minimum ~1:{min_scale}) or split the GPX track into smaller stages.",
         file=sys.stderr,
         flush=True,
@@ -991,7 +1196,7 @@ def main():
     if os.path.exists(args.outosm) and not args.force:
       ans = (
           input(
-              f"File '{args.outosm}' already exists. Overwrite it with pyosmium? [y/N]: "
+              f"File '{args.outosm}' already exists. Overwrite it with pyosmium? [y" + chr(47) + "N]: "
           )
           .strip()
           .lower()
@@ -1001,27 +1206,71 @@ def main():
         print(f"Using existing file: {args.outosm}", flush=True)
 
     if do_clip:
+      # Acquire an exclusive lock on -outosm before reading -inosm
+      try:
+        lock_path = _acquire_osm_lock(args.outosm)
+      except RuntimeError as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr, flush=True)
+        sys.exit(1)
+
       if args.superfast:
         clip_fn = clip_with_pyosmium_superfast
       elif args.fast:
         clip_fn = clip_with_pyosmium_fast
       else:
         clip_fn = clip_with_pyosmium
-      clip_fn(
-          args.inosm,
-          args.outosm,
-          xmin,
-          ymin,
-          xmax,
-          ymax,
-          utm_epsg,
-      )
+
+      try:
+        clip_fn(
+            args.inosm,
+            args.outosm,
+            xmin,
+            ymin,
+            xmax,
+            ymax,
+            utm_epsg,
+        )
+      finally:
+        # Always release the lock file upon completion, error, or Ctrl+C
+        if os.path.exists(lock_path):
+          try:
+            os.remove(lock_path)
+          except OSError:
+            pass
+
 
   if not os.path.exists(args.outosm):
     raise FileNotFoundError(
         f"Clipped OSM file not found: {args.outosm}. Specify -inosm to generate it."
     )
 
+  bbox_poly = box(xmin, ymin, xmax, ymax)
+
+  print(f"Loading OSM data: {args.outosm}", flush=True)
+
+  points, lines, polygons = load_osm_data(
+      args.outosm,
+      bbox_poly,
+      names_path=args.exclude,
+      filters_path=args.filters,
+      map_scale=args.scale,
+      utm_epsg=utm_epsg,
+      debug=args.debug,
+  )
+
+  print(
+      f"  OSM features in bounding box: {len(points)} points, {len(lines)} lines, {len(polygons)} polygons",
+      flush=True,
+  )
+
+  if points.empty and lines.empty and polygons.empty:
+    print(
+        f"[ERROR] No OSM features found in '{args.outosm}' within the map bounding box.\n"
+        "        Check that your OSM file covers the geographic area of the GPX track (or re-run with -inosm and -force).",
+        file=sys.stderr,
+        flush=True,
+    )
+    sys.exit(1)
   fig = plt.figure(figsize=(tot_w_mm / 25.4, tot_h_mm / 25.4))
   fig.canvas.draw_idle = lambda *args, **kwargs: None
   fig.canvas.draw = lambda *args, **kwargs: None
@@ -1084,27 +1333,6 @@ def main():
         yticks, xmin, xmax, color="#1d63b8", linestyle="-", linewidth=0.45, alpha=0.72, zorder=98
     )
 
-  bbox_poly = box(xmin, ymin, xmax, ymax)
-
-  print(f"Loading OSM data: {args.outosm}", flush=True)
-
-  points, lines, polygons = load_osm_data(
-      args.outosm,
-      bbox_poly,
-      names_path=args.exclude,
-      filters_path=args.filters,
-      map_scale=args.scale,
-      utm_epsg=utm_epsg,
-      debug=args.debug,
-  )
-
-
-
-  print(
-      f"  OSM features in bounding box: {len(points)} points, {len(lines)} lines, {len(polygons)} polygons",
-      flush=True,
-  )
-
   gdf_contours = None
   if args.dtm:
     if os.path.exists(args.dtm) or any(ch in args.dtm for ch in ("*", "?")):
@@ -1130,19 +1358,20 @@ def main():
         args.contours, bbox_poly, utm_epsg=utm_epsg
     )
 
-
   print("Rendering TOPO cartographic layers...", flush=True)
-  draw_topo_polygons(ax_m, polygons, xmin, ymin, xmax, ymax, args.scale)
-  draw_lines_and_contours(
-    ax_m,
-    lines,
-    gdf_contours,
-    bbox_poly,
-    scale=args.scale,
-    major_step_m=args.dtmmain,
-    symscale=args.symscale_val,
+  draw_topo_polygons(
+      ax_m, polygons, xmin, ymin, xmax, ymax, args.scale, custom_styles=custom_styles
   )
-
+  draw_lines_and_contours(
+      ax_m,
+      lines,
+      gdf_contours,
+      bbox_poly,
+      scale=args.scale,
+      major_step_m=args.dtmmain,
+      symscale=args.symscale_val,
+      custom_styles=custom_styles,
+  )
 
   gdf_gpx.plot(
       ax=ax_m,
@@ -1204,35 +1433,11 @@ def main():
       overrides_path=args.labels,
       symscale=args.symscale_val,
       start_pt=start_pt,
+      custom_styles=custom_styles,
   )
 
   base_name = next(iter(os.path.splitext(os.path.basename(args.track))))
   title = args.title or base_name.replace("_", " ").upper()
-
-  lang_credits = ""
-  if hasattr(args, "cfg") and args.cfg.has_section("CREDITS"):
-    lang_credits = args.cfg.get(
-        "CREDITS", f"text_{active_lang}", fallback=""
-    ).strip()
-
-  raw_credits = lang_credits or args.credits_text.strip()
-
-  if not raw_credits:
-    final_credits = strings["default_credits"].format(
-        version=VERSION,
-        dtmsec=int(round(args.dtmsec)),
-        utm=utm_label,
-    )
-  else:
-    final_credits = (
-        raw_credits.replace("{VERSION}", VERSION)
-        .replace("{UTM}", utm_label)
-        .replace("UTM Zone 32N", utm_label)
-        .replace("UTM 32N", utm_label)
-        .replace("{dtmsec}", str(int(round(args.dtmsec))))
-        .replace("eq. 25 m", f"eq. {int(round(args.dtmsec))} m")
-    )
-
 
   draw_legend(
       ax_l,
@@ -1247,8 +1452,8 @@ def main():
       version=VERSION,
       dtmmain=int(round(args.dtmmain)),
       dtmsec=int(round(args.dtmsec)),
+      custom_styles=custom_styles,
   )
-
 
   pdf_metadata = {
       "Title": title,
@@ -1318,8 +1523,10 @@ def clip_with_pyosmium_superfast(
   bytes_per_obj = 9.0 if file_in.lower().endswith(".pbf") else 110.0
   est_objects = max(1.0, total_size / bytes_per_obj)
 
+  # Write to a PID-specific temporary file first so the existing -outosm
+  # remains intact if interrupted (Ctrl+C) or if an error occurs
   base_out, ext_out = os.path.splitext(file_out)
-  tmp_out = f"{base_out}.tmp{ext_out}"
+  tmp_out = f"{base_out}_temp_{os.getpid()}{ext_out}"
   if os.path.exists(tmp_out):
     os.remove(tmp_out)
 
@@ -1331,7 +1538,9 @@ def clip_with_pyosmium_superfast(
   _print_progress_bar("Single pass (BackReferenceWriter)", 0.0)
   nodes_in_box = set()
   ways_in_box = set()
+  rels_written = 0
   count = 0
+  last_print = time.monotonic()
 
   try:
     with osmium.BackReferenceWriter(
@@ -1340,9 +1549,12 @@ def clip_with_pyosmium_superfast(
       for obj in osmium.FileProcessor(file_in):
         count += 1
         if (count & 131071) == 0:
-          ratio = count / est_objects
-          frac = min(0.99, ratio / (1.0 + 0.12 * ratio))
-          _print_progress_bar("Single pass (BackReferenceWriter)", frac)
+          now = time.monotonic()
+          if now - last_print >= 30.0:
+            last_print = now
+            ratio = count / est_objects
+            frac = min(0.99, ratio / (1.0 + 0.12 * ratio))
+            _print_progress_bar("Single pass (BackReferenceWriter)", frac)
 
         if obj.is_node():
           loc = obj.location
@@ -1360,7 +1572,14 @@ def clip_with_pyosmium_superfast(
               or (m.type == "n" and m.ref in nodes_in_box)
               for m in obj.members
           ):
+            rels_written += 1
             writer.add(obj)
+
+    if not nodes_in_box and not ways_in_box and rels_written == 0:
+      if os.path.exists(tmp_out):
+        os.remove(tmp_out)
+      _abort_if_empty_osm_clip(file_in, file_out, 0, 0, 0)
+
     os.replace(tmp_out, file_out)
   except BaseException:
     if os.path.exists(tmp_out):
@@ -1370,10 +1589,10 @@ def clip_with_pyosmium_superfast(
   _print_progress_bar("Single pass (BackReferenceWriter)", 1.0)
   print("", flush=True)
   print(
-      f"pyosmium -superfast clip completed in '{file_out}'.",
+      f"pyosmium -superfast clip completed: {len(nodes_in_box)} nodes, "
+      f"{len(ways_in_box)} ways, {rels_written} relations saved to '{file_out}'.",
       flush=True,
   )
-
 
 
 if __name__ == "__main__":

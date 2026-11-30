@@ -34,6 +34,7 @@ Released under the **GNU General Public License v3.0 (GPLv3)**.
 - **Automatic UTM Zone Detection:** Automatically selects the appropriate WGS 84 UTM zone from the GPX track centroid (or accepts a manual zone such as `32N` or `19S`).
 - **Configurable UTM Coordinate Grid:** Displays 1,000 m UTM axis ticks along the map frame, with optional internal coordinate grid lines toggleable via `grid = on/off` in `osm2topopdf.ini`.
 - **GPX Track & Start Marker:** Draws the primary GPX route along with optional dashed red variants (`-trackvar`) and automatically places a checkered flag icon at the first point of the main track to highlight the starting location.
+- **Custom Cartographic Rules (`custom.txt`):** Define custom `[NODE]`, `[LINE]`, and `[AREA]` styling rules via tag/area/scale filters, custom colors, external SVG icons, composite markers, geometric or Unicode symbol fills, and automatic legend entries.
 
 ---
 
@@ -161,13 +162,14 @@ Running `python osm2topopdf.py` with no arguments prints the full help message a
 ### Filtering & Custom Overrides
 
 > [!WARNING]
-> **Browser Auto-Translation Notice:** If you have automatic page translation enabled in your browser, **do not copy and paste** the contents of `.txt` configuration files (`names.txt`, `osmfilters.txt`, `labels.txt`) directly from the rendered GitHub page, as keywords and OSM tags may get translated and break rule parsing. Always download the files directly or use the **Raw** button on GitHub.
+> **Browser Auto-Translation Notice:** If you have automatic page translation enabled in your browser, **do not copy and paste** the contents of `.txt` configuration files (`names.txt`, `osmfilters.txt`, `labels.txt`, `custom.txt`) directly from the rendered GitHub page, as keywords and OSM tags may get translated and break rule parsing. Always download the files directly or use the **Raw** button on GitHub.
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `-exclude <file>` | `names.txt` | Optional text file to hide unwanted labels via text rules (`begins: text`, `equals: text`, `contains: text`) or OSM tag/area rules (`@exclude: key=val1,val2` with optional area filter). |
 | `-labels <file>` | `labels.txt` | Optional file for custom label coordinates, offsets, or priority overrides. |
 | `-filters <file>` | `osmfilters.txt` | Optional file to completely hide OSM features (node icons, ways, or polygons) matching tag, area, and scale rules (`key1=val1,val2; key2=val3; area < 1000; scale > 25000`), while keeping structural nodes intact. |
+| `-custom <file>` | `custom.txt` | Optional file with custom `[NODE]` (max 100), `[LINE]` (max 50), and `[AREA]` (max 25) cartographic styling rules and automatic legend entries. |
 
 ---
 
@@ -220,6 +222,81 @@ You can customize label text, coordinates, offsets, and rendering priority in `l
   <tag k="ifname" v="Rifugio Rocciamelone"/>
   <tag k="priority" v="200"/>
   ```
+---
+
+#### Custom Cartographic Styling (`custom.txt`)
+
+You can override default OpenStreetMap styling or add thematic layers in `custom.txt` (or any file passed via `-custom`) using `[NODE]`, `[LINE]`, and `[AREA]` blocks. Lines starting with `#` or `'` are comments, and `match` supports semicolon-separated `AND` conditions (`key=val1,val2`, `scale<=25000`, `area>2000`):
+
+```ini
+# Orchards & Olive Groves (Dotted / degree symbol fill on light warm green)
+[AREA]
+match = landuse=orchard
+color = #e6f4d7
+alpha = 0.85
+border_color = #7ca345
+border_width = 0.35
+border_dash = solid
+zorder = 13
+font = Text4G
+priority = 92
+label = yes
+hatch = °
+hatch_color = #5b8229
+hatch_spacing = 0.90
+hatch_size = 3.6
+hatch_alpha = 0.85
+legend = Orchard / Olive grove
+
+# Bicycle Rental & Repair Stations (Composite sign: yellow square + black SVG bicycle)
+[NODE]
+match = amenity=bicycle_rental,bicycle_repair_station
+bg_marker = square
+bg_color = #ffd600
+color = #000000
+loadsvg = bicycle.txt
+size = 44
+font = Text4
+priority = 94
+label = yes
+legend = Bike rental / Repair
+```
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <a href="assets/custom_bike_map.png">
+        <img src="assets/custom_bike_map.png" alt="Custom composite bike rental icon on map" width="100%">
+      </a>
+      <br>
+      <em>Composite <code>[NODE]</code> sign (<code>bg_marker = square</code> + <code>loadsvg = bicycle.txt</code>) rendered on the map.</em>
+    </td>
+    <td align="center" width="50%">
+      <a href="assets/custom_orchard_legend.png">
+        <img src="assets/custom_orchard_legend.png" alt="Custom orchard hatch pattern and automatic legend entry" width="100%">
+      </a>
+      <br>
+      <em>Custom <code>[AREA]</code> symbol hatch (<code>hatch = °</code>) alongside the automatic custom legend entry.</em>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>View sample <code>bicycle.txt</code> SVG snippet used in the example above</strong></summary>
+
+```xml
+<!-- Sample bicycle SVG vector icon (bicycle.txt) -->
+<svg viewBox="0 0 24 24">
+  <circle cx="5.5" cy="17.5" r="3.5" fill="none" stroke="black" stroke-width="1.8"/>
+  <circle cx="18.5" cy="17.5" r="3.5" fill="none" stroke="black" stroke-width="1.8"/>
+  <path d="M5.5 17.5 L10 10.5 L15 10.5 L18.5 17.5 M10 10.5 L13.5 17.5 L18.5 17.5 M9 8 L11.5 8 M14.5 7.5 L16.5 7.5 L15 10.5" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+```
+</details>
+
+- **`[NODE]` properties:** `match`, `marker` (built-in icon name from `topo_symbols.py`, geometric shape `circle`/`square`/`triangle`/`diamond`/`star`, or `$<glyph>$`), `loadsvg` (path to external SVG file/snippet, max 64 KB), `bg_marker`, `bg_color` (optional background shape behind the icon, e.g., yellow square), `color`, `edgecolor`, `size`, `font`, `priority`, `label` (`yes`/`no`), `legend`.
+- **`[LINE]` properties:** `match`, `color`, `width`, `border_color`, `border_width`, `dash` (`solid`, `dashed`, `dotted`, `dashdot`, or comma-separated dash pattern), `alpha`, `zorder`, `font`, `priority`, `label`, `label_field` (default `name`), `legend`.
+- **`[AREA]` properties:** `match`, `color`, `alpha`, `border_color`, `border_width`, `border_dash`, `zorder`, `font`, `priority`, `label`, `hatch` (`/`, `\`, `x`, `lines:90`, `svg:icon.txt`, or any single Unicode symbol such as `|`, `°`, `●`, `♠`), `hatch_svg`, `hatch_color`, `hatch_spacing` (mm), `hatch_width`, `hatch_size`, `hatch_alpha`, `legend`.
 
 ---
 
@@ -255,6 +332,9 @@ English strings are built into `i18n.py`. To add another language (for example, 
 - `legend.py` – Adaptive single/two-column topographic map legend
 - `names.txt` – Sample universal OSM tag/area and text label exclusion rules
 - `osmfilters.txt` – Sample geometric and scale-based OSM feature filter rules
+- `topo_custom.py` – Custom `[NODE]` / `[LINE]` / `[AREA]` rule parser, vector hatch renderer, and custom legend builder
+- `custom.txt` – Sample custom cartographic styling rules
+- `bicycle.txt` – Sample external SVG vector icon referenced by `custom.txt`
 
 ---
 
@@ -285,13 +365,23 @@ Save the downloaded `.osm.pbf` file locally and pass it via `-inosm <file.osm.pb
 
 ## Roadmap
 
-Planned features and improvements for upcoming releases (v1.2.0+):
+Planned features and improvements for upcoming releases (v1.3.0+):
 
 - **Garmin GPX Track Color Support & Legend Entries (`gpxx:DisplayColor`):** Automatically read `<gpxx:DisplayColor>` extensions and `<name>` labels from GPX tracks or segments (exported by Garmin BaseCamp, MapSource, or GPS devices) to render each route/segment in its assigned color and list its color swatch and name in the map legend, falling back to default styling when unspecified.
 - **GeoTIFF DEM Support:** Add native support for `.tif` / `.tiff` Digital Elevation Models alongside ESRI ASCII Grid (`.asc`).
 - **Additional Language Packs:** Community translations (e.g., Portuguese, Dutch, Polish) via `lang_<code>.json` files.
 
 ## Changelog
+
+### v1.2.0 (2026-11-30)
+
+- Added custom cartographic styling engine (`topo_custom.py` / `custom.txt` / `-custom`) supporting up to 100 `[NODE]`, 50 `[LINE]`, and 25 `[AREA]` rules with tag (`key=val1,val2`), wildcard (`*`), scale (`scale<` / `scale>`), and polygon area (`area<` / `area>`) conditions.
+- Added custom vector SVG icon loading (`loadsvg` / `hatch_svg`) and composite two-layer markers (`bg_marker` + `bg_color` background shapes) for `[NODE]` rules.
+- Added geometric line hatches (`/`, `\`, `x`, `lines:angle`), SVG symbol patterns, and Unicode character fills (`hatch = |`, `°`, `●`, `♠`, etc.) for custom `[AREA]` rules, with per-polygon spatial grid sampling, vector `PathPatch` clipping, and inner safety padding so patterns remain crisp and dense across large map extents.
+- Integrated custom rules into the map legend (`legend.py` / `topo_custom.py`) with automatic dynamic symbol sizing, composite marker rendering, and vector clipping inside legend boxes.
+- Added automatic vertical map bounds expansion prompt when map height is smaller than the minimum 2-column legend height, plus improved horizontal clearance for right-edge UTM axis labels.
+- Added GPX and OSM input compatibility/empty-clip checks, atomic PID-tagged temporary files, exclusive `.lock` protection against concurrent `-outosm` writes, and minor bug fixes.
+- Added `custom = custom.txt` default path configuration to `osm2topopdf.ini` and sample `bicycle.txt` vector icon.
 
 ### v1.1.12 (2026-11-28)
 

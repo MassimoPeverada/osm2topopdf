@@ -1,5 +1,6 @@
 import geopandas as gpd
 import pandas as pd
+from topo_custom import draw_custom_areas
 
 
 def _col(df, name):
@@ -139,9 +140,19 @@ OVERLAY_STYLES = [
 ]
 
 
-def draw_topo_polygons(ax, polygons, xmin, ymin, xmax, ymax, scale):
+def draw_topo_polygons(
+    ax, polygons, xmin, ymin, xmax, ymax, scale, custom_styles=None
+):
   if polygons.empty:
     return
+
+  custom_mask = draw_custom_areas(
+      ax, polygons, custom_styles, map_scale=scale
+  )
+  if custom_mask is not None and custom_mask.any():
+    polygons = polygons.loc[~custom_mask]
+    if polygons.empty:
+      return
 
   polygons = polygons.copy()
   polygons["_area"] = polygons.geometry.area

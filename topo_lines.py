@@ -1,3 +1,4 @@
+from topo_custom import draw_custom_lines
 import math
 import geopandas as gpd
 import matplotlib.patheffects as path_effects
@@ -330,6 +331,7 @@ def draw_lines_and_contours(
     scale=25000,
     major_step_m=100.0,
     symscale=1.0,
+    custom_styles=None,
 ):
   if gdf_contours is not None and not gdf_contours.empty:
     c_clip = gpd.clip(gdf_contours, utm_bbox)
@@ -355,6 +357,15 @@ def draw_lines_and_contours(
 
   if lines.empty:
     return
+
+  custom_mask = draw_custom_lines(
+      ax, lines, custom_styles, map_scale=scale, symscale=symscale
+  )
+  if custom_mask is not None and custom_mask.any():
+    lines = lines.loc[~custom_mask]
+    if lines.empty:
+      return
+
 
   rivers = lines[_col(lines, "waterway").isin(["river", "canal"])]
   if not rivers.empty:
