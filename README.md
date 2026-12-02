@@ -27,13 +27,13 @@ Released under the **GNU General Public License v3.0 (GPLv3)**.
 
 - **Cartographic TOPO Styling:** Renders landcover polygons, buildings, road hierarchies, rough/forest tracks with parallel edges, marked hiking and MTB/cycle trails, railways, aerialways, waterways, and custom vector symbols.
 - **Georeferenced PDF Output:** Embeds ISO 32000 geospatial metadata (`EPSG` / `WKT` / `Viewport`) directly into the output PDF, ready for mobile GPS apps (e.g., Avenza Maps, Locus Map, QField) and GIS software.
-- **Contour Lines from DTM or OSM:** Generates smooth index and intermediate contour lines directly from ESRI ASCII Grid (`.asc`) Digital Terrain Models (single file or multi-tile folder) or loads pre-existing OSM contour files.
+- **Contour Lines from DTM or OSM:** Generates smooth index and intermediate contour lines directly from **ESRI ASCII Grid (`.asc`)** or **GeoTIFF (`.tif`, `.tiff`)** Digital Terrain Models (single file, multi-tile folder, or mixed-resolution datasets) or loads pre-existing OSM contour files.
 - **Fast OSM Clipping:** Integrates `pyosmium` (including C++ `-fast` and single-pass `-superfast` modes) to extract the required bounding box directly from large `.osm.pbf` extracts.
 - **Smart Label & Symbol Placement:** Priority-based classification engine with 400 m deduplication, border clipping, and bounding-box collision avoidance.
 - **Multilingual Legend & Axes:** Defaults to English (`-lang en`), with built-in support for Italian (`-lang it`), French (`-lang fr`), German (`-lang de`), and Spanish (`-lang es`), plus easy extensibility to other languages.
 - **Automatic UTM Zone Detection:** Automatically selects the appropriate WGS 84 UTM zone from the GPX track centroid (or accepts a manual zone such as `32N` or `19S`).
 - **Configurable UTM Coordinate Grid:** Displays 1,000 m UTM axis ticks along the map frame, with optional internal coordinate grid lines toggleable via `grid = on/off` in `osm2topopdf.ini`.
-- **GPX Track & Start Marker:** Draws the primary GPX route along with optional dashed red variants (`-trackvar`) and automatically places a checkered flag icon at the first point of the main track to highlight the starting location.
+- **Multi-Track GPX & Start Marker (`-trackcolor`, `-flag`):** Draws one or more primary GPX routes and dashed route variants (`-trackvar`) in standard red or distinct Garmin `DisplayColor` / automatic palette colors, with configurable start flags (`no`, `yes`, `all`) and automatic legend entries.
 - **Custom Cartographic Rules (`custom.txt`):** Define custom `[NODE]`, `[LINE]`, and `[AREA]` styling rules via tag/area/scale filters, custom colors, external SVG icons, composite markers, geometric or Unicode symbol fills, and automatic legend entries.
 
 ---
@@ -114,14 +114,19 @@ Running `python osm2topopdf.py` with no arguments prints the full help message a
 
 ### Input & Output Files
 
+### Input & Output Files
+
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `-track <file>` | `track.gpx` | Main GPX track file to display on the map (also accepted as a positional argument). |
-| `-trackvar <files...>` | *(none)* | One or more optional GPX route variant files, drawn as dashed red lines. |
+| `-track <files...>` | `track.gpx` | One or more main GPX track files to display on the map (single file also accepted as a positional argument). |
+| `-trackvar <files...>` | *(none)* | One or more optional GPX route variant files, drawn as dashed lines. |
+| `-trackcolor <yes\|no>` | `no` | Colorizes tracks using Garmin `<gpxx:DisplayColor>` or a distinct automatic palette (`yes` or `no`), adding per-track entries to the legend. |
+| `-flag <no\|yes\|all>` | `yes` | Draws the checkered start flag on main tracks: `no` (none), `yes` (first main track only), or `all` (every main track). |
 | `-inosm <file>` | *(from INI)* | Full source OSM file (`.osm.pbf` or `.osm`). If specified, clips the map area using `pyosmium`. |
 | `-outosm <file>` | `section.osm` | Clipped OSM file written by `pyosmium` (or read directly if `-inosm` is omitted). |
 | `-outpdf <file>` | `topo_map.pdf` | Output georeferenced PDF filename. |
 | `-config <file>` | `osm2topopdf.ini` | Path to the INI configuration file. |
+
 
 ### OSM Clipping Performance (`pyosmium`)
 
@@ -135,15 +140,16 @@ Running `python osm2topopdf.py` with no arguments prints the full help message a
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `-dtm <path>` | *(from INI)* | **Recommended.** ESRI ASCII Grid (`.asc`) DTM file, folder of `.asc` tiles, or wildcard pattern to generate smooth contour lines. |
+| `-dtm <path>` | *(from INI)* | **Recommended.** DTM file (`.asc`, `.tif`, `.tiff`), folder of DTM tiles, or wildcard pattern to generate smooth contour lines. |
 | `-dtmmain <meters>` | `100` | Elevation interval in meters for index (major) contour lines. |
 | `-dtmsec <meters>` | `25` | Elevation interval in meters for intermediate (minor) contour lines. |
 | `-contours <file>` | `contour_lines.osm` | *Optional / legacy.* Pre-generated OSM XML file containing contour ways tagged with `contour=elevation` and `ele=<meters>` (e.g., created with `phyghtmap`). Ignored if `-dtm` is provided, and safely skipped if the file does not exist. |
 
 #### Supported DTM & Contour Format Specifications
-- **DTM File Format (`-dtm`):** **ESRI ASCII Grid** (`.asc` / `.ASC`) with standard 6-line header (`ncols`, `nrows`, `xllcorner`/`xllcenter`, `yllcorner`/`yllcenter`, `cellsize`, `nodata_value`). Both dot (`.`) and comma (`,`) decimal separators are supported.
-- **DTM Input Modes:** Accepts a single `.asc` file, a folder containing multiple `.asc` tiles (automatically mosaicked over the map bounding box), or a wildcard pattern (e.g., `./dtm/*.asc`).
-- **DTM Coordinate Reference System (CRS):** Automatically reads accompanying `.prj` files and reprojects contours on the fly to match the map's UTM zone if needed (with empirical coordinate warnings when `.prj` is omitted).
+- **DTM File Formats (`-dtm`):** Supports **ESRI ASCII Grid** (`.asc` / `.ASC`, standard 6-line header with dot or comma decimal separators) and **GeoTIFF** (`.tif` / `.tiff` / `.TIF` / `.TIFF`, including compressed LZW, Deflate, and ZSTD rasters via `tifffile` + `imagecodecs`).
+- **DTM Input Modes & Best-Resolution Priority:** Accepts a single DTM file, a folder containing multiple tiles (even mixing `.asc` and GeoTIFF formats or different resolutions), or a wildcard pattern (e.g., `./dtm/*.tif`). Automatically selects only the tiles intersecting the map bounding box, adopts the finest spatial resolution available (e.g., 5 m over 10 m), and prioritizes higher-resolution data in overlapping areas.
+- **Automatic CRS Detection & Reprojection:** Reads projection metadata directly from GeoTIFF internal tags (`GeoKeyDirectoryTag` / EPSG codes) or companion `.prj` files and reprojects contour lines on the fly to match the map's UTM zone if needed (with empirical coordinate warnings when projection metadata is omitted).
+- **Partial Coverage Warning:** Checks elevation data completeness across the map extent and prints a non-blocking warning if coverage falls below 98% (indicating potentially missing boundary sectors).
 - **Pre-generated OSM XML Contours (`-contours`):** Standard OSM XML (`.osm`) in WGS 84 (`EPSG:4326`) containing ways tagged with `contour=elevation`, `ele=<meters>`, and optional `contour_ext=elevation_major` / `elevation_minor` (e.g., generated with `phyghtmap` / `pyhgtmap`).
 
 ### Map Layout, Scale & Language
@@ -322,7 +328,7 @@ English strings are built into `i18n.py`. To add another language (for example, 
 - `osm2topopdf.py` – Main CLI entry point, GPX loader, `pyosmium` clipper, and georeferenced PDF builder
 - `i18n.py` / `lang_*.json` – Internationalization loader and translations (`it`, `fr`, `de`, `es`)
 - `osm_loader.py` – OSM XML/PBF parser, multipolygon assembler, and spatial clipper
-- `dtm_contours.py` – Multi-tile ESRI `.asc` DTM reader with `.prj` auto-reprojection and contour line generator
+- `dtm_contours.py` – Multi-tile `.asc` and GeoTIFF (`.tif`/`.tiff`) DTM reader with automatic CRS reprojection, best-resolution mosaicking, and contour line generator
 - `topo_polygons.py` – Landcover, water, protected areas, and building renderer
 - `topo_lines.py` – Roads, tracks, trails, railways, aerialways, waterways, and labeled contours renderer
 - `topo_points_labels.py` – Symbol placement and collision-free label engine
@@ -367,11 +373,16 @@ Save the downloaded `.osm.pbf` file locally and pass it via `-inosm <file.osm.pb
 
 Planned features and improvements for upcoming releases (v1.3.0+):
 
-- **Garmin GPX Track Color Support & Legend Entries (`gpxx:DisplayColor`):** Automatically read `<gpxx:DisplayColor>` extensions and `<name>` labels from GPX tracks or segments (exported by Garmin BaseCamp, MapSource, or GPS devices) to render each route/segment in its assigned color and list its color swatch and name in the map legend, falling back to default styling when unspecified.
-- **GeoTIFF DEM Support:** Add native support for `.tif` / `.tiff` Digital Elevation Models alongside ESRI ASCII Grid (`.asc`).
 - **Additional Language Packs:** Community translations (e.g., Portuguese, Dutch, Polish) via `lang_<code>.json` files.
 
 ## Changelog
+
+### v1.3.0 (2026-12-02)
+
+- Added native **GeoTIFF (`.tif` / `.tiff`)** Digital Terrain Model support (`dtm_contours.py`) alongside ESRI ASCII Grid (`.asc`), including compressed rasters (`tifffile` + `imagecodecs`), direct `GeoKeyDirectoryTag` / `ModelPixelScaleTag` / `ModelTiepointTag` / `ModelTransformationTag` parsing, and `GDAL_NODATA` handling.
+- Added best-resolution mosaicking across multi-tile and mixed-resolution DTM datasets (automatically adopting the finest grid resolution and prioritizing higher-resolution tiles in overlapping regions).
+- Added partial DTM coverage detection (`< 98%` of map area), issuing a non-blocking warning in console when boundary sectors/tiles are missing.
+- Added multi-track GPX support (`-track` accepting multiple files), Garmin `<gpxx:DisplayColor>` and automatic distinct color palette mode (`-trackcolor yes/no`), dynamic per-track legend entries, and configurable start flag placement (`-flag no/yes/all`).
 
 ### v1.2.0 (2026-11-30)
 

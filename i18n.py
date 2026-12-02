@@ -1,3 +1,4 @@
+import sys
 import json
 import os
 
@@ -82,16 +83,26 @@ def load_language(lang_code):
   if code == "en":
     return strings, "en"
 
-  base_dir = os.path.dirname(os.path.abspath(__file__))
-  lang_file = os.path.join(base_dir, f"lang_{code}.json")
-  if not os.path.exists(lang_file):
+  search_dirs = [os.getcwd()]
+  if getattr(sys, "frozen", False):
+    search_dirs.append(os.path.dirname(os.path.abspath(sys.executable)))
+  search_dirs.append(os.path.dirname(os.path.abspath(__file__)))
+
+  lang_file = next(
+      (
+          os.path.join(d, f"lang_{code}.json")
+          for d in dict.fromkeys(search_dirs)
+          if os.path.isfile(os.path.join(d, f"lang_{code}.json"))
+      ),
+      None,
+  )
+  if lang_file is None:
     print(
-        f"[WARNING] Language file '{os.path.basename(lang_file)}' not found. "
+        f"[WARNING] Language file 'lang_{code}.json' not found. "
         "Falling back to default English ('en').",
         flush=True,
     )
     return strings, "en"
-
   try:
     with open(lang_file, "r", encoding="utf-8") as f:
       data = json.load(f)

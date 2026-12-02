@@ -178,8 +178,6 @@ class _HandlerDamSymbol(HandlerBase):
         transform=trans,
     )
     return (line, teeth)
-
-
 class _HandlerBoxSymbol(HandlerBase):
 
   def create_artists(
@@ -364,8 +362,9 @@ class _HandlerRailwaySymbol(HandlerBase):
 
 class _FlagSymbol:
 
-  def __init__(self, label):
+  def __init__(self, label, color="#ffffff"):
     self.label = label
+    self.color = color
 
 
 class _HandlerFlagSymbol(HandlerBase):
@@ -396,7 +395,7 @@ class _HandlerFlagSymbol(HandlerBase):
     ]
     for col_i in range(3):
       for row_i in range(2):
-        sq_col = "#000000" if (col_i + row_i) % 2 == 1 else "#ffffff"
+        sq_col = "#000000" if (col_i + row_i) % 2 == 1 else orig_handle.color
         artists.append(
             Rectangle(
                 (x0 + col_i * u, y0 + h_tot - (row_i + 1) * u),
@@ -409,13 +408,25 @@ class _HandlerFlagSymbol(HandlerBase):
             )
         )
     return artists
+
+
 def estimate_min_legend_height_mm(
-    scale=25000, custom_styles=None, has_meta=True, credit_line_count=6
+    scale=25000,
+    custom_styles=None,
+    has_meta=True,
+    credit_line_count=6,
+    extra_track_items=0,
 ):
   c_lines, c_areas, c_nodes = build_custom_legend_groups(
       custom_styles, map_scale=scale
   )
-  total_items = BASE_LEGEND_ITEM_COUNT + len(c_lines) + len(c_areas) + len(c_nodes)
+  total_items = (
+      BASE_LEGEND_ITEM_COUNT
+      + extra_track_items
+      + len(c_lines)
+      + len(c_areas)
+      + len(c_nodes)
+  )
   rows_2col = math.ceil(total_items / 2.0)
 
   font_pt = 4.55
@@ -456,8 +467,8 @@ def _legend_road(col_fill, lw_fill, lw_border, label, ls="-", alpha=1.0):
   return line
 
 
-REPO_URL = "https://github.com" + chr(47) + "MassimoPeverada/osm2topopdf"
-OSM_COPYRIGHT_URL = "https://openstreetmap.org" + chr(47) + "copyright"
+REPO_URL = "https:" + chr(47) + chr(47) + "github.com" + chr(47) + "MassimoPeverada" + chr(47) + "osm2topopdf"
+OSM_COPYRIGHT_URL = "https:" + chr(47) + chr(47) + "openstreetmap.org" + chr(47) + "copyright"
 
 
 def _parse_credit_line(line):
@@ -467,13 +478,13 @@ def _parse_credit_line(line):
     return "", None
 
   # Markdown link syntax
-  m_md = re.search(r"\[([^\]]+)\]\((https?://[^\s)]+)\)", s)
+  m_md = re.search(r"\[([^\]]+)\]\((https?:" + chr(47) + chr(47) + r"[^\s)]+)\)", s)
   if m_md:
     clean_text = s[:m_md.start()] + m_md.group(1) + s[m_md.end():]
     return clean_text, m_md.group(2)
 
-  # Explicit http:// or https:// URL in the line
-  m_url = re.search(r"(https?://[^\s)]+)", s)
+  # Explicit http or https URL in the line
+  m_url = re.search(r"(https?:" + chr(47) + chr(47) + r"[^\s)]+)", s)
   if m_url:
     return s, m_url.group(1)
 
@@ -485,6 +496,14 @@ def _parse_credit_line(line):
     return s, OSM_COPYRIGHT_URL
 
   return s, None
+
+
+def _trunc_track_label(name, ncol):
+  max_len = 36 if ncol == 1 else 28
+  s = str(name or "").strip()
+  if len(s) <= max_len:
+    return s
+  return s[: max_len - 3].rstrip() + "..."
 
 
 def draw_legend(
@@ -501,6 +520,10 @@ def draw_legend(
     dtmmain=100,
     dtmsec=25,
     custom_styles=None,
+    track_color=False,
+    flag_mode="yes",
+    main_tracks=None,
+    var_tracks=None,
 ):
 
   z = (0,)
@@ -509,17 +532,56 @@ def draw_legend(
       custom_styles, map_scale=scale
   )
 
+  ncol = layout.get("ncol", 1)
+  track_items = []
+  if track_color and main_tracks:
+    for trk in main_tracks:
+      track_items.append(
+          Line2D(
+              z,
+              z,
+              color=trk["hex"],
+              lw=2.3,
+              label=_trunc_track_label(trk["name"], ncol),
+          )
+      )
+    if flag_mode != "no":
+      track_items.append(
+          _FlagSymbol(strings.get("legend_start"), color="#ffffff")
+      )
+    for trk in (var_tracks or []):
+      track_items.append(
+          Line2D(
+              z,
+              z,
+              color=trk["hex"],
+              lw=2.1,
+              ls=(0, (1.6, 2.6)),
+              label=_trunc_track_label(trk["name"], ncol),
+          )
+      )
+  else:
+    track_items.append(
+        Line2D(z, z, color="#d90429", lw=2.3, label=strings.get("legend_itinerary"))
+    )
+    if flag_mode != "no":
+      track_items.append(
+          _FlagSymbol(strings.get("legend_start"), color="#ffffff")
+      )
+    track_items.append(
+        Line2D(
+            z,
+            z,
+            color="#d90429",
+            lw=2.1,
+            ls=(0, (1.6, 2.6)),
+            label=strings.get("legend_variant"),
+        )
+    )
+
+
   items = [
-      Line2D(z, z, color="#d90429", lw=2.4, label=strings.get("legend_itinerary")),
-      _FlagSymbol(strings.get("legend_start")),
-      Line2D(
-          z,
-          z,
-          color="#d90429",
-          lw=2.1,
-          ls=(0, (3.2, 2.2)),
-          label=strings.get("legend_variant"),
-      ),
+      *track_items,
       Line2D(
           z,
           z,
@@ -934,7 +996,7 @@ def draw_legend(
 
   for line in reversed(credit_lines):
     text_str, url_str = _parse_credit_line(line)
-    is_explicit_url = text_str.startswith(("http://", "https://"))
+    is_explicit_url = text_str.startswith(("http:" + chr(47) + chr(47), "https:" + chr(47) + chr(47)))
     ax_l.text(
         0.0,
         y_pos,

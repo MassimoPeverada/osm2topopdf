@@ -7,7 +7,7 @@ Python and developed with the help of Gemini.
 Released under GPLv3.
 """
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 print(f"Starting osm2topopdf v{VERSION} cartographic engine...", flush=True)
 import argparse
 import configparser
@@ -38,6 +38,40 @@ from topo_lines import draw_lines_and_contours
 from topo_points_labels import draw_points_and_labels
 from topo_polygons import draw_topo_polygons
 
+GARMIN_COLORS = {
+    "black": "#1a1a1a",
+    "darkred": "#8b0000",
+    "darkgreen": "#006600",
+    "darkyellow": "#b8860b",
+    "darkblue": "#000080",
+    "darkmagenta": "#660066",
+    "darkcyan": "#006666",
+    "lightgray": "#b0b0b0",
+    "darkgray": "#4d4d4d",
+    "red": "#d90429",
+    "green": "#00aa00",
+    "yellow": "#e6c200",
+    "blue": "#0033cc",
+    "magenta": "#cc0099",
+    "cyan": "#0099cc",
+    "white": "#ffffff",
+}
+
+AUTO_COLOR_ORDER = [
+    "red",
+    "blue",
+    "magenta",
+    "darkgreen",
+    "darkred",
+    "darkblue",
+    "darkmagenta",
+    "black",
+    "darkcyan",
+    "darkyellow",
+    "darkgray",
+    "green",
+]
+
 INI_TEMPLATE = (
     "# Default configuration for osm2topopdf\n"
     "# Values set here are used automatically and can be overridden via command-line arguments.\n\n"
@@ -58,15 +92,17 @@ INI_TEMPLATE = (
     "symscale = auto\n"
     "utm = auto\n"
     "grid = off\n"
+    "trackcolor = no\n"
+    "flag = yes\n"
     "lang = en\n"
     "author = \n\n"
     "[CREDITS]\n"
     "# Optional language-specific credits can be added using text_<lang> (e.g., text_it = ...)\n"
     "# and will be used automatically when running with -lang <lang> (e.g., -lang it).\n"
     "text = Generated with osm2topopdf v{VERSION}\n"
-    "\thttps://github.com" + chr(47) + "MassimoPeverada/osm2topopdf\n"
+    "\thttps:" + chr(47) + chr(47) + "github.com" + chr(47) + "MassimoPeverada" + chr(47) + "osm2topopdf\n"
     "\tMap data: © OpenStreetMap contributors (ODbL License)\n"
-    "\thttps://openstreetmap.org" + chr(47) + "copyright\n"
+    "\thttps:" + chr(47) + chr(47) + "openstreetmap.org" + chr(47) + "copyright\n"
     "\tContour lines (eq. {dtmsec} m) based on Digital Terrain Model...\n"
     "\tProjection: WGS 84 / {UTM}\n\n"
 )
@@ -119,25 +155,38 @@ def _wait_if_double_clicked():
         input("\nPress ENTER to exit...")
     except Exception:
       pass
+
 def parse_args():
   pre = argparse.ArgumentParser(add_help=False)
   pre.add_argument("-config", default="osm2topopdf.ini")
   pre_args, _ = pre.parse_known_args()
   cfg = load_or_create_ini(pre_args.config)
+
+  def _resolve_default_cfg_file(fname):
+    if fname and not os.path.exists(fname) and getattr(sys, "frozen", False):
+      exe_candidate = os.path.join(
+          os.path.dirname(os.path.abspath(sys.executable)), fname
+      )
+      if os.path.isfile(exe_candidate):
+        return exe_candidate
+    return fname
+
   def_inosm = cfg.get("PATHS", "inosm", fallback="")
   def_outosm = cfg.get("PATHS", "outosm", fallback="section.osm")
   def_dtm = cfg.get("PATHS", "dtm", fallback="")
   def_contours = cfg.get("PATHS", "contours", fallback="contour_lines.osm")
-  def_exclude = cfg.get("PATHS", "exclude", fallback="names.txt")
-  def_filters = cfg.get("PATHS", "filters", fallback="osmfilters.txt")
-  def_labels = cfg.get("PATHS", "labels", fallback="labels.txt")
-  def_custom = cfg.get("PATHS", "custom", fallback="custom.txt")
+  def_exclude = _resolve_default_cfg_file(cfg.get("PATHS", "exclude", fallback="names.txt"))
+  def_filters = _resolve_default_cfg_file(cfg.get("PATHS", "filters", fallback="osmfilters.txt"))
+  def_labels = _resolve_default_cfg_file(cfg.get("PATHS", "labels", fallback="labels.txt"))
+  def_custom = _resolve_default_cfg_file(cfg.get("PATHS", "custom", fallback="custom.txt"))
   def_scale = cfg.getint("MAP", "scale", fallback=25000)
   def_pad = cfg.getfloat("MAP", "pad", fallback=500.0)
   def_dtmmain = cfg.getfloat("MAP", "dtmmain", fallback=100.0)
   def_dtmsec = cfg.getfloat("MAP", "dtmsec", fallback=25.0)
   def_symscale = cfg.get("MAP", "symscale", fallback="auto")
   def_utm = cfg.get("MAP", "utm", fallback="auto")
+  def_trackcolor = cfg.get("MAP", "trackcolor", fallback="no")
+  def_flag = cfg.get("MAP", "flag", fallback="yes")
   def_lang = cfg.get("MAP", "lang", fallback="en")
   def_author = cfg.get("MAP", "author", fallback="")
   def_credits = cfg.get("CREDITS", "text", fallback="")
@@ -178,14 +227,25 @@ def parse_args():
   )
   parser.add_argument(
       "-track",
-      default="track.gpx",
-      help="GPX track file to map.",
+      nargs="*",
+      default=["track.gpx"],
+      help="One or more main GPX track files to map.",
   )
   parser.add_argument(
       "-trackvar",
       nargs="*",
       default=[],
-      help="One or more GPX route variant files (drawn in dashed red).",
+      help="One or more GPX route variant files (drawn as dashed lines).",
+  )
+  parser.add_argument(
+      "-trackcolor",
+      default=def_trackcolor,
+      help="Colorize tracks using Garmin DisplayColor or distinct palette ('yes' or 'no').",
+  )
+  parser.add_argument(
+      "-flag",
+      default=def_flag,
+      help="Draw start flag on main tracks: 'no', 'yes' (first main only), or 'all'.",
   )
   parser.add_argument(
       "-inosm",
@@ -226,7 +286,7 @@ def parse_args():
   parser.add_argument(
       "-dtm",
       default=def_dtm,
-      help="ESRI ASCII Grid (.asc) DTM file or folder of .asc files to generate contour lines.",
+      help="DTM file (.asc, .tif, .tiff) or folder of DTM tiles to generate contour lines.",
   )
   parser.add_argument(
       "-dtmmain",
@@ -323,18 +383,49 @@ def parse_args():
   if not (5000 <= args.scale <= 75000):
     parser.error("argument -scale: must be between 5000 and 75000")
   if args.positional_gpx:
-    args.track = args.positional_gpx
+    args.track = [args.positional_gpx]
+  elif isinstance(args.track, str):
+    args.track = [args.track]
+  if not args.track:
+    args.track = ["track.gpx"]
+
   args.cfg = cfg
   args.credits_text = def_credits
   args.symscale_val = compute_symscale(args.symscale, args.scale)
   def_grid_raw = cfg.get("MAP", "grid", fallback="off").strip().lower()
   args.show_grid = def_grid_raw in ("1", "true", "yes", "on")
+  args.trackcolor_on = str(args.trackcolor).strip().lower() in ("1", "true", "yes", "on")
+  flag_raw = str(args.flag).strip().lower()
+  if flag_raw in ("0", "false", "no", "off"):
+    args.flag_mode = "no"
+  elif flag_raw == "all":
+    args.flag_mode = "all"
+  else:
+    args.flag_mode = "yes"
   return args
 def load_gpx_track(gpx_path, utm_pref="auto", target_epsg=None):
   if not os.path.exists(gpx_path):
     raise FileNotFoundError(f"GPX file not found: {gpx_path}")
   tree = ET.parse(gpx_path)
   root = tree.getroot()
+
+  track_name = ""
+  for el in (
+      root.findall(".//{*}trk/{*}name")
+      + root.findall(".//{*}rte/{*}name")
+      + root.findall("{*}metadata/{*}name")
+  ):
+    if el.text and el.text.strip():
+      track_name = el.text.strip()
+      break
+  if not track_name:
+    track_name = os.path.splitext(os.path.basename(gpx_path)).replace("_", " ")
+
+  garmin_color = ""
+  for el in root.iter():
+    if el.tag.endswith("DisplayColor") and el.text and el.text.strip():
+      garmin_color = el.text.strip().lower()
+      break
 
   seg_lines = []
   total_pts = 0
@@ -370,7 +461,42 @@ def load_gpx_track(gpx_path, utm_pref="auto", target_epsg=None):
     utm_label = ""
   else:
     utm_epsg, utm_label = resolve_utm_zone(utm_pref, lon_c, lat_c)
-  return gdf_wgs.to_crs(utm_epsg), utm_epsg, utm_label
+  return gdf_wgs.to_crs(utm_epsg), utm_epsg, utm_label, track_name, garmin_color
+
+
+def _assign_track_color(gpx_path, garmin_color, used_colors, trackcolor_on, kind="main"):
+  if not trackcolor_on:
+    return "red", "#d90429"
+
+  if garmin_color:
+    if garmin_color not in GARMIN_COLORS:
+      print(
+          f"[ERROR] Unknown Garmin DisplayColor '{garmin_color}' in {kind} track '{gpx_path}'. Track skipped.",
+          file=sys.stderr,
+          flush=True,
+      )
+      return None, None
+    if garmin_color in used_colors:
+      print(
+          f"[ERROR] Duplicate color '{garmin_color}' already assigned to another {kind} track ('{gpx_path}'). Track skipped.",
+          file=sys.stderr,
+          flush=True,
+      )
+      return None, None
+    used_colors.add(garmin_color)
+    return garmin_color, GARMIN_COLORS[garmin_color]
+
+  for cname in AUTO_COLOR_ORDER:
+    if cname not in used_colors:
+      used_colors.add(cname)
+      return cname, GARMIN_COLORS[cname]
+
+  print(
+      f"[ERROR] No more distinct colors available (max {len(AUTO_COLOR_ORDER)} automatic colors) for {kind} track '{gpx_path}'. Track skipped.",
+      file=sys.stderr,
+      flush=True,
+  )
+  return None, None
 
 
 def _print_progress_bar(label, fraction):
@@ -403,12 +529,10 @@ def _is_pid_running(pid):
   if pid <= 0:
     return False
   try:
-    # Signal 0 does not kill the process; it only checks if the PID exists
     os.kill(pid, 0)
   except ProcessLookupError:
     return False
   except PermissionError:
-    # Process exists but belongs to another user/privilege level
     return True
   except OSError:
     return False
@@ -424,13 +548,11 @@ def _acquire_osm_lock(file_out):
         old_pid = int(lf.read().strip() or "0")
     except (OSError, ValueError):
       old_pid = 0
-    # Abort if another live instance is currently writing this output file
     if _is_pid_running(old_pid):
       raise RuntimeError(
           f"Another osm2topopdf instance (PID {old_pid}) is already writing"
           f" '{file_out}'."
       )
-    # Remove stale lock file left behind by a crashed/killed process
     try:
       os.remove(lock_path)
     except OSError:
@@ -438,9 +560,6 @@ def _acquire_osm_lock(file_out):
   with open(lock_path, "w", encoding="utf-8") as lf:
     lf.write(str(os.getpid()))
   return lock_path
-
-
-
 def clip_with_pyosmium(file_in, file_out, xmin, ymin, xmax, ymax, utm_epsg):
   try:
     import osmium
@@ -499,7 +618,6 @@ def clip_with_pyosmium(file_in, file_out, xmin, ymin, xmax, ymax, utm_epsg):
           ratio = self.count / est_objects
           frac = min(0.99, ratio / (1.0 + 0.12 * ratio))
           _print_progress_bar("Pass 1/2 (scanning)", frac)
-
 
     def node(self, n):
       self._update()
@@ -596,13 +714,10 @@ def clip_with_pyosmium(file_in, file_out, xmin, ymin, xmax, ymax, utm_epsg):
       file_in, file_out, len(final_nodes), len(final_ways), len(final_rels)
   )
 
-  # Write to a PID-specific temporary file first so the existing -outosm
-  # remains intact if interrupted (Ctrl+C) or if an error occurs
   base_out, ext_out = os.path.splitext(file_out)
   tmp_out = f"{base_out}_temp_{os.getpid()}{ext_out}"
   if os.path.exists(tmp_out):
     os.remove(tmp_out)
-
 
   writer = osmium.SimpleWriter(tmp_out)
 
@@ -622,7 +737,6 @@ def clip_with_pyosmium(file_in, file_out, xmin, ymin, xmax, ymax, utm_epsg):
           _print_progress_bar(
               "Pass 2/2 (writing)", min(0.99, self.count / tot_objects)
           )
-
 
     def node(self, n):
       self._update()
@@ -662,6 +776,9 @@ def clip_with_pyosmium(file_in, file_out, xmin, ymin, xmax, ymax, utm_epsg):
       f"{len(final_ways)} ways, {len(final_rels)} relations saved to '{file_out}'.",
       flush=True,
   )
+
+
+
 def clip_with_pyosmium_fast(
     file_in, file_out, xmin, ymin, xmax, ymax, utm_epsg
 ):
@@ -723,7 +840,6 @@ def clip_with_pyosmium_fast(
         frac = min(0.99, ratio / (1.0 + 0.12 * ratio))
         _print_progress_bar("Pass 1/2 (fast scan)", frac)
     if obj.is_node():
-
       loc = obj.location
       if loc.valid():
         lon = loc.lon
@@ -810,13 +926,10 @@ def clip_with_pyosmium_fast(
       file_in, file_out, len(final_nodes), len(final_ways), len(final_rels)
   )
 
-  # Write to a PID-specific temporary file first so the existing -outosm
-  # remains intact if interrupted (Ctrl+C) or if an error occurs
   base_out, ext_out = os.path.splitext(file_out)
   tmp_out = f"{base_out}_temp_{os.getpid()}{ext_out}"
   if os.path.exists(tmp_out):
     os.remove(tmp_out)
-
 
   _print_progress_bar("Pass 2/2 (C++ write)", 0.0)
   writer = osmium.SimpleWriter(tmp_out)
@@ -838,7 +951,6 @@ def clip_with_pyosmium_fast(
               "Pass 2/2 (C++ write)", min(0.99, w_count / tot_write)
           )
       if obj.is_node() and obj.id in final_nodes:
-
         writer.add_node(obj)
       elif obj.is_way() and obj.id in final_ways:
         writer.add_way(obj)
@@ -896,12 +1008,11 @@ def georeference_pdf(
 
   from pyproj import Transformer
 
-  # Convert the 4 corners of the map frame to WGS84 (lat, lon) as required by ISO 32000 for georeferenced PDFs
   tr = Transformer.from_crs(utm_epsg, "EPSG:4326", always_xy=True)
-  lon_bl, lat_bl = tr.transform(xmin, ymin)  # Bottom-Left (South-West)
-  lon_tl, lat_tl = tr.transform(xmin, ymax)  # Top-Left (North-West)
-  lon_tr, lat_tr = tr.transform(xmax, ymax)  # Top-Right (North-East)
-  lon_br, lat_br = tr.transform(xmax, ymin)  # Bottom-Right (South-East)
+  lon_bl, lat_bl = tr.transform(xmin, ymin)
+  lon_tl, lat_tl = tr.transform(xmin, ymax)
+  lon_tr, lat_tr = tr.transform(xmax, ymax)
+  lon_br, lat_br = tr.transform(xmax, ymin)
 
   _, epsg_str = utm_epsg.split(":")
   epsg_num = int(epsg_str)
@@ -1006,7 +1117,6 @@ def _resolve_final_credits(args, strings, active_lang, utm_label):
       .replace("{dtmsec}", str(int(round(args.dtmsec))))
       .replace("eq. 25 m", f"eq. {int(round(args.dtmsec))} m")
   )
-
 def main():
   t_start = time.perf_counter()
   args = parse_args()
@@ -1023,7 +1133,6 @@ def main():
   if not args.outpdf.lower().endswith(".pdf"):
     args.outpdf += ".pdf"
 
-  # Verify early that the output PDF is not locked or open in another application
   if os.path.exists(args.outpdf):
     tmp_check = args.outpdf + ".lockcheck"
     try:
@@ -1044,14 +1153,6 @@ def main():
         flush=True,
     )
     args.outosm += ".osm"
-
-  if not os.path.isfile(args.track):
-    print(
-        f"[ERROR] GPX track file not found: '{os.path.abspath(args.track)}'",
-        file=sys.stderr,
-        flush=True,
-    )
-    sys.exit(1)
 
   if args.inosm:
     if not os.path.isfile(args.inosm):
@@ -1074,16 +1175,63 @@ def main():
       f"Scale 1:{args.scale} | Symbol" + chr(47) + f"label scale factor (-symscale): {args.symscale_val} | Language: {active_lang}",
       flush=True,
   )
-  print(f"Loading GPX track: {args.track}", flush=True)
-  try:
-    gdf_gpx, utm_epsg, utm_label = load_gpx_track(args.track, args.utm)
-  except ValueError as exc:
-    print(f"[ERROR] {exc}", file=sys.stderr, flush=True)
+
+  main_tracks = []
+  used_main_colors = set()
+  utm_epsg = None
+  utm_label = ""
+  gxmin = gymin = float("inf")
+  gxmax = gymax = float("-inf")
+
+  for path_main in args.track:
+    if not os.path.isfile(path_main):
+      print(
+          f"[ERROR] GPX track file not found: '{os.path.abspath(path_main)}'",
+          file=sys.stderr,
+          flush=True,
+      )
+      continue
+    print(f"Loading GPX track: {path_main}", flush=True)
+    try:
+      gdf_m, ep, lbl, t_name, g_col = load_gpx_track(
+          path_main, args.utm, target_epsg=utm_epsg
+      )
+    except ValueError as exc:
+      print(f"[ERROR] {exc} Main track skipped.", file=sys.stderr, flush=True)
+      continue
+
+    c_name, c_hex = _assign_track_color(
+        path_main, g_col, used_main_colors, args.trackcolor_on, kind="main"
+    )
+    if c_hex is None:
+      continue
+
+    if utm_epsg is None:
+      utm_epsg, utm_label = ep, lbl
+
+    main_tracks.append({
+        "path": path_main,
+        "gdf": gdf_m,
+        "name": t_name,
+        "color_name": c_name,
+        "hex": c_hex,
+    })
+    mxmin, mymin, mxmax, mymax = gdf_m.total_bounds
+    gxmin = min(gxmin, mxmin)
+    gymin = min(gymin, mymin)
+    gxmax = max(gxmax, mxmax)
+    gymax = max(gymax, mymax)
+
+  if not main_tracks:
+    print(
+        "[ERROR] No valid main GPX track remaining (must have at least 2 points and a valid unique color).",
+        file=sys.stderr,
+        flush=True,
+    )
     sys.exit(1)
 
-  gxmin, gymin, gxmax, gymax = gdf_gpx.total_bounds
-
-  gdfs_var = []
+  var_tracks = []
+  used_var_colors = set()
   for path_var in args.trackvar:
     if not os.path.isfile(path_var):
       print(
@@ -1094,11 +1242,26 @@ def main():
       sys.exit(1)
     print(f"Loading GPX variant: {path_var}", flush=True)
     try:
-      gdf_v, _, _ = load_gpx_track(path_var, args.utm, target_epsg=utm_epsg)
+      gdf_v, _, _, v_name, vg_col = load_gpx_track(
+          path_var, args.utm, target_epsg=utm_epsg
+      )
     except ValueError as exc:
       print(f"[WARNING] {exc} Variant skipped.", flush=True)
       continue
-    gdfs_var.append(gdf_v)
+
+    vc_name, vc_hex = _assign_track_color(
+        path_var, vg_col, used_var_colors, args.trackcolor_on, kind="variant"
+    )
+    if vc_hex is None:
+      continue
+
+    var_tracks.append({
+        "path": path_var,
+        "gdf": gdf_v,
+        "name": v_name,
+        "color_name": vc_name,
+        "hex": vc_hex,
+    })
     vxmin, vymin, vxmax, vymax = gdf_v.total_bounds
     gxmin = min(gxmin, vxmin)
     gymin = min(gymin, vymin)
@@ -1115,13 +1278,19 @@ def main():
   credit_lines = [ln for ln in final_credits.splitlines() if ln.strip()]
   has_meta = bool(args.author or args.date)
 
+  extra_track_items = 0
+  if args.trackcolor_on:
+    extra_track_items = max(0, (len(main_tracks) + len(var_tracks)) - 2)
+  if args.flag_mode == "no":
+    extra_track_items -= 1
+
   min_legend_h_mm = estimate_min_legend_height_mm(
       scale=args.scale,
       custom_styles=custom_styles,
       has_meta=has_meta,
       credit_line_count=len(credit_lines),
+      extra_track_items=extra_track_items,
   )
-
   map_w_mm = ((xmax - xmin) * 1000.0) / args.scale
   map_h_mm = ((ymax - ymin) * 1000.0) / args.scale
 
@@ -1165,7 +1334,6 @@ def main():
 
   layout = compute_legend_layout(map_h_mm, min_2col_h_mm=min_legend_h_mm)
   margin_mm = 12.0
-  # Leave extra horizontal clearance so right-edge X-axis tick labels never touch the legend
   gap_mm = 7.5
   legend_w_mm = layout["w_mm"]
   legend_h_mm = layout["h_mm"]
@@ -1174,7 +1342,6 @@ def main():
   tot_w_mm = margin_mm + map_w_mm + gap_mm + legend_w_mm + margin_mm
   tot_h_mm = margin_mm + body_h_mm + margin_mm
 
-  # ISO 32000 maximum PDF page dimension is 200 x 200 inches (~5080 x 5080 mm)
   MAX_PDF_MM = 5080.0
   if tot_w_mm > MAX_PDF_MM or tot_h_mm > MAX_PDF_MM:
     avail_w = max(50.0, MAX_PDF_MM - (2.0 * margin_mm + gap_mm + legend_w_mm))
@@ -1206,7 +1373,6 @@ def main():
         print(f"Using existing file: {args.outosm}", flush=True)
 
     if do_clip:
-      # Acquire an exclusive lock on -outosm before reading -inosm
       try:
         lock_path = _acquire_osm_lock(args.outosm)
       except RuntimeError as exc:
@@ -1231,13 +1397,11 @@ def main():
             utm_epsg,
         )
       finally:
-        # Always release the lock file upon completion, error, or Ctrl+C
         if os.path.exists(lock_path):
           try:
             os.remove(lock_path)
           except OSError:
             pass
-
 
   if not os.path.exists(args.outosm):
     raise FileNotFoundError(
@@ -1287,7 +1451,6 @@ def main():
       legend_h_mm / tot_h_mm,
   ))
   ax_l.set_axis_off()
-
   ax_m.set_xlim(xmin, xmax)
   ax_m.set_ylim(ymin, ymax)
   ax_m.set_aspect("equal")
@@ -1373,55 +1536,75 @@ def main():
       custom_styles=custom_styles,
   )
 
-  gdf_gpx.plot(
-      ax=ax_m,
-      color="#d90429",
-      linewidth=2.2,
-      alpha=0.90,
-      zorder=100,
-      capstyle="round",
-      joinstyle="round",
-  )
-
-  for gdf_v in gdfs_var:
-    gdf_v.plot(
+  for trk_v in var_tracks:
+    trk_v["gdf"].plot(
         ax=ax_m,
-        color="#d90429",
-        linewidth=2.2,
-        linestyle=(0, (4.5, 3.5)),
+        color=trk_v["hex"],
+        linewidth=2.1,
+        linestyle=(0, (1.2, 2.2)),
         alpha=0.92,
         zorder=99.2,
         capstyle="butt",
+        joinstyle="miter",
+    )
+
+  for idx_m, trk_m in enumerate(main_tracks):
+    trk_m["gdf"].plot(
+        ax=ax_m,
+        color=trk_m["hex"],
+        linewidth=2.3,
+        alpha=0.92,
+        zorder=100.5 if idx_m == 0 else 100.0,
+        capstyle="round",
         joinstyle="round",
     )
 
-  start_pt = None
-  geom0 = next(iter(gdf_gpx.geometry))
-  track_coords = list(geom0.coords)
-  if track_coords:
-    sx, sy = next(iter(track_coords))
-    start_pt = (sx, sy)
+  flag_pts = []
+  if args.flag_mode != "no":
+    tracks_to_flag = main_tracks if args.flag_mode == "all" else main_tracks[:1]
     u = (1.1 * args.symscale_val * args.scale) / 1000.0
-    ax_m.plot(
-        (sx, sx),
-        (sy, sy + 4.2 * u),
-        color="#000000",
-        linewidth=1.1 * args.symscale_val,
-        zorder=106,
+    use_track_flag_col = (
+        args.trackcolor_on
+        and args.flag_mode == "all"
+        and len(main_tracks) > 1
     )
-    for col_i in range(3):
-      for row_i in range(2):
-        sq_col = "#000000" if (col_i + row_i) % 2 == 1 else "#ffffff"
-        rect = Rectangle(
-            (sx + col_i * u, sy + (2.2 + row_i) * u),
-            u,
-            u,
-            facecolor=sq_col,
-            edgecolor="#000000",
-            linewidth=0.35 * args.symscale_val,
-            zorder=107,
-        )
-        ax_m.add_patch(rect)
+    for idx_f, trk_f in enumerate(tracks_to_flag):
+      geom0 = next(iter(trk_f["gdf"].geometry))
+      track_coords = list(geom0.coords)
+      if not track_coords:
+        continue
+      sx, sy = next(iter(track_coords))
+      flag_pts.append((sx, sy))
+      f_col = trk_f["hex"] if use_track_flag_col else "#ffffff"
+      z_base = 107.5 if idx_f == 0 else 106.0
+      ax_m.plot(
+          (sx, sx),
+          (sy, sy + 4.2 * u),
+          color="#ffffff",
+          linewidth=2.0 * args.symscale_val,
+          zorder=z_base - 0.1,
+      )
+      ax_m.plot(
+          (sx, sx),
+          (sy, sy + 4.2 * u),
+          color="#000000",
+          linewidth=1.1 * args.symscale_val,
+          zorder=z_base,
+      )
+      for col_i in range(3):
+        for row_i in range(2):
+          sq_col = "#000000" if (col_i + row_i) % 2 == 1 else f_col
+          rect = Rectangle(
+              (sx + col_i * u, sy + (2.2 + row_i) * u),
+              u,
+              u,
+              facecolor=sq_col,
+              edgecolor="#000000",
+              linewidth=0.35 * args.symscale_val,
+              zorder=z_base + 0.5,
+          )
+          ax_m.add_patch(rect)
+
 
   draw_points_and_labels(
       ax_m,
@@ -1432,11 +1615,12 @@ def main():
       map_bbox=bbox_poly,
       overrides_path=args.labels,
       symscale=args.symscale_val,
-      start_pt=start_pt,
+      flag_pts=flag_pts,
       custom_styles=custom_styles,
   )
 
-  base_name = next(iter(os.path.splitext(os.path.basename(args.track))))
+  first_main_path = next(iter(main_tracks))["path"]
+  base_name = next(iter(os.path.splitext(os.path.basename(first_main_path))))
   title = args.title or base_name.replace("_", " ").upper()
 
   draw_legend(
@@ -1453,6 +1637,10 @@ def main():
       dtmmain=int(round(args.dtmmain)),
       dtmsec=int(round(args.dtmsec)),
       custom_styles=custom_styles,
+      track_color=args.trackcolor_on,
+      flag_mode=args.flag_mode,
+      main_tracks=main_tracks,
+      var_tracks=var_tracks,
   )
 
   pdf_metadata = {
@@ -1523,8 +1711,6 @@ def clip_with_pyosmium_superfast(
   bytes_per_obj = 9.0 if file_in.lower().endswith(".pbf") else 110.0
   est_objects = max(1.0, total_size / bytes_per_obj)
 
-  # Write to a PID-specific temporary file first so the existing -outosm
-  # remains intact if interrupted (Ctrl+C) or if an error occurs
   base_out, ext_out = os.path.splitext(file_out)
   tmp_out = f"{base_out}_temp_{os.getpid()}{ext_out}"
   if os.path.exists(tmp_out):

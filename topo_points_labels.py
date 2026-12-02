@@ -22,7 +22,7 @@ def draw_points_and_labels(
     map_bbox=None,
     overrides_path="labels.txt",
     symscale=1.0,
-    start_pt=None,
+    flag_pts=None,
     custom_styles=None,
 ):
   txt_overrides, custom_prio = load_label_overrides(overrides_path)
@@ -192,18 +192,18 @@ def draw_points_and_labels(
     dedup.append(item)
   # Collision detection and frame border check
   occ_boxes = []
-  if start_pt is not None:
-    sx, sy = start_pt
+  if flag_pts:
     u = (1.1 * symscale * scale) / 1000.0
     flag_margin = 0.5 * u
-    occ_boxes.append(
-        box(
-            sx - flag_margin,
-            sy - flag_margin,
-            sx + 3.0 * u + flag_margin,
-            sy + 4.2 * u + flag_margin,
-        )
-    )
+    for sx, sy in flag_pts:
+      occ_boxes.append(
+          box(
+              sx - flag_margin,
+              sy - flag_margin,
+              sx + 3.0 * u + flag_margin,
+              sy + 4.2 * u + flag_margin,
+          )
+      )
 
   pt_to_m = (0.3527 * scale) / 1000.0
   drawn_count = 0

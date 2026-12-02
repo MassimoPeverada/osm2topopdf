@@ -1,3 +1,4 @@
+import sys
 import math
 import os
 import re
@@ -192,6 +193,8 @@ def _load_svg_marker(svg_ref, custom_path=None, line_num=None):
   search_paths = [svg_ref]
   if custom_path:
     search_paths.append(os.path.join(os.path.dirname(os.path.abspath(custom_path)), svg_ref))
+  if getattr(sys, "frozen", False):
+    search_paths.append(os.path.join(os.path.dirname(os.path.abspath(sys.executable)), svg_ref))
   search_paths.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), svg_ref))
 
   svg_file = next((p for p in search_paths if os.path.isfile(p)), None)
