@@ -9,6 +9,7 @@ jobs:
   build-windows:
     runs-on: windows-latest
     strategy:
+      fail-fast: false
       matrix:
         mode: [ onedir, onefile ]
     steps:
@@ -49,19 +50,24 @@ jobs:
               out.append(f"PACKAGE: {name} ({d.version}) - {lic.splitlines()[0]}\n")
               for f in (d.files or []):
                   if os.path.basename(str(f)).upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE")):
-                      txt = f.read_text(encoding="utf-8", errors="ignore").strip()
-                      if txt:
-                          out.append(txt + "\n" + "-" * 50 + "\n")
+                      try:
+                          p = f.locate()
+                          if os.path.isfile(p):
+                              txt = f.read_text(encoding="utf-8", errors="ignore").strip()
+                              if txt:
+                                  out.append(txt + "\n" + "-" * 50 + "\n")
+                      except Exception:
+                          pass
           with open("package/THIRD_PARTY_LICENSES.txt", "w", encoding="utf-8") as fp:
               fp.writelines(out)
       - uses: actions/upload-artifact@v5
         with:
           name: osm2topopdf-windows-portable-${{ matrix.mode }}
           path: package/
-
   build-linux:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         mode: [ onedir, onefile ]
     steps:
@@ -101,9 +107,14 @@ jobs:
               out.append(f"PACKAGE: {name} ({d.version}) - {lic.splitlines()[0]}\n")
               for f in (d.files or []):
                   if os.path.basename(str(f)).upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE")):
-                      txt = f.read_text(encoding="utf-8", errors="ignore").strip()
-                      if txt:
-                          out.append(txt + "\n" + "-" * 50 + "\n")
+                      try:
+                          p = f.locate()
+                          if os.path.isfile(p):
+                              txt = f.read_text(encoding="utf-8", errors="ignore").strip()
+                              if txt:
+                                  out.append(txt + "\n" + "-" * 50 + "\n")
+                      except Exception:
+                          pass
           with open("package/THIRD_PARTY_LICENSES.txt", "w", encoding="utf-8") as fp:
               fp.writelines(out)
       - uses: actions/upload-artifact@v5
