@@ -27,6 +27,59 @@ def _create_church_marker():
   ]
   return mpath.Path(verts, codes)
 
+def _create_worship_other_marker():
+  # Silhouette compatta di orante inginocchiato (stessa scala della chiesa)
+  verts = [
+      # Testa (cerchio compatto in alto a destra)
+      (0.06, 0.76),
+      (0.22, 0.76), (0.31, 0.67), (0.31, 0.56),
+      (0.31, 0.45), (0.22, 0.36), (0.06, 0.36),
+      (-0.10, 0.36), (-0.19, 0.45), (-0.19, 0.56),
+      (-0.19, 0.67), (-0.10, 0.76), (0.06, 0.76),
+      # Busto e gambe inginocchiate
+      (-0.42, 0.24),
+      (-0.24, 0.32), (-0.06, 0.26), (-0.02, 0.08),
+      (-0.14, -0.42),
+      (0.68, -0.60),
+      (0.76, -0.63), (0.74, -0.76), (0.62, -0.76),
+      (-0.48, -0.76),
+      (-0.62, -0.76), (-0.68, -0.62), (-0.62, -0.48),
+      (-0.42, 0.24),
+      # Braccia giunte in preghiera
+      (0.06, 0.02),
+      (0.42, -0.14),
+      (0.60, 0.22),
+      (0.64, 0.30), (0.76, 0.26), (0.72, 0.16),
+      (0.50, -0.32),
+      (0.46, -0.40), (0.36, -0.40), (0.28, -0.34),
+      (-0.02, -0.12),
+      (0.06, 0.02),
+  ]
+  codes = [
+      mpath.Path.MOVETO,
+      mpath.Path.CURVE4, mpath.Path.CURVE4, mpath.Path.CURVE4,
+      mpath.Path.CURVE4, mpath.Path.CURVE4, mpath.Path.CURVE4,
+      mpath.Path.CURVE4, mpath.Path.CURVE4, mpath.Path.CURVE4,
+      mpath.Path.CURVE4, mpath.Path.CURVE4, mpath.Path.CURVE4,
+      mpath.Path.MOVETO,
+      mpath.Path.CURVE4, mpath.Path.CURVE4, mpath.Path.CURVE4,
+      mpath.Path.LINETO,
+      mpath.Path.LINETO,
+      mpath.Path.CURVE4, mpath.Path.CURVE4, mpath.Path.CURVE4,
+      mpath.Path.LINETO,
+      mpath.Path.CURVE4, mpath.Path.CURVE4, mpath.Path.CURVE4,
+      mpath.Path.CLOSEPOLY,
+      mpath.Path.MOVETO,
+      mpath.Path.LINETO,
+      mpath.Path.LINETO,
+      mpath.Path.CURVE4, mpath.Path.CURVE4, mpath.Path.CURVE4,
+      mpath.Path.LINETO,
+      mpath.Path.CURVE4, mpath.Path.CURVE4, mpath.Path.CURVE4,
+      mpath.Path.LINETO,
+      mpath.Path.CLOSEPOLY,
+  ]
+  return mpath.Path(verts, codes)
+
 
 def _create_alpine_hut_marker():
   verts = [
@@ -362,6 +415,7 @@ def _create_airplane_marker():
 
 TOPO_MARKERS = {
     "church": _create_church_marker(),
+    "worship_other": _create_worship_other_marker(),
     "alpine_hut": _create_alpine_hut_marker(),
     "wayside_cross": _create_wayside_cross_marker(),
     "cave": _create_cave_marker(),

@@ -14,7 +14,7 @@ from topo_custom import (
 )
 from topo_symbols import TOPO_MARKERS
 
-BASE_LEGEND_ITEM_COUNT = 54
+BASE_LEGEND_ITEM_COUNT = 55
 
 
 class _BoxSymbol:
@@ -721,6 +721,17 @@ def draw_legend(
           markersize=5.5,
           label=strings.get("legend_church"),
       ),
+      Line2D(
+          z,
+          z,
+          marker=TOPO_MARKERS.get("worship_other"),
+          color="w",
+          markeredgecolor="#000",
+          markerfacecolor="#000",
+          markersize=5.5,
+          label=strings.get("legend_place_of_worship_other"),
+      ),
+
       Line2D(
           z,
           z,

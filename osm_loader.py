@@ -20,6 +20,7 @@ KEY_TAGS = {
     "station",
     "historic",
     "amenity",
+    "religion",
     "barrier",
     "tourism",
     "aeroway",

@@ -36,6 +36,7 @@ KHARTUM_RULES = {
     "hospital": (134, "Text4", "s", 32, True),
     "historic_castle": (128, "Text4", TOPO_MARKERS["castle"], 26, True),
     "amenity_place_of_worship": (120, "Text4", TOPO_MARKERS["church"], 26, True),
+    "amenity_place_of_worship_other": (120, "Text4", TOPO_MARKERS["worship_other"], 26, True),
     "waterway_canal": (115, "Text4B", None, 0, False),
     "waterway_stream": (114, "Text4B", None, 0, False),
     "waterway_drain": (113, "Text4B", None, 0, False),
@@ -130,6 +131,8 @@ ICON_ALIASES = {
     "viewpoint": "tourism_viewpoint",
     "castle": "historic_castle",
     "church": "amenity_place_of_worship",
+    "worship_other": "amenity_place_of_worship_other",
+    "mosque": "amenity_place_of_worship_other",
 }
 
 

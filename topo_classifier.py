@@ -53,8 +53,14 @@ def classify_feature(row, is_node=False):
     if hist in ("ruins", "city_gate", "monument", "archaeological_site") and name:
       return "historic", name, ""
 
-    if amen in ("drinking_water", "place_of_worship", "fountain"):
+    if amen == "place_of_worship":
+      rel = _val(row, "religion").lower()
+      if rel and rel != "christian":
+        return "amenity_place_of_worship_other", name, ""
+      return "amenity_place_of_worship", name, ""
+    if amen in ("drinking_water", "fountain"):
       return f"amenity_{amen}", name, ""
+
     if amen == "hospital":
       return "hospital", name, ""
 
@@ -165,6 +171,14 @@ def classify_feature(row, is_node=False):
     return None, "", ""
 
   if bld in ("church", "chapel") or amen == "place_of_worship" or hist == "monastery":
+    rel = _val(row, "religion").lower()
+    if (
+        bld not in ("church", "chapel")
+        and hist != "monastery"
+        and rel
+        and rel != "christian"
+    ):
+      return "amenity_place_of_worship_other", name, ""
     return "amenity_place_of_worship", name, ""
   if hist == "castle" or bld == "castle" or amen == "castle":
     return "historic_castle", name, ""

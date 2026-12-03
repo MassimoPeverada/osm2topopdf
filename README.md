@@ -377,6 +377,13 @@ Planned features and improvements for upcoming releases (v1.3.0+):
 
 ## Changelog
 
+### v1.3.1 (2026-12-03)
+
+- Added a dedicated native kneeling-worshipper icon (`worship_other`) for `amenity=place_of_worship` features where `religion` is specified and differs from `christian` (e.g., mosques, synagogues, temples), keeping the traditional cross-on-square icon for Christian churches.
+- Added the new "Place of worship (other)" legend entry right below "Place of worship (church)" across all supported languages (`en`, `it`, `de`, `es`, `fr`).
+- Allowed `[NODE]` custom rules in `custom.txt` to match closed building polygons in addition to point nodes.
+- Replaced standard text bounding-box padding on boxed labels (`TextHiking3`, `TextBike3`, `TextRoad`) with exact glyph-extent measurement (`TextPath` + `FancyBboxPatch`), eliminating excess bottom whitespace on labels without descenders (`g, y, j, p, q`) and centering text optically at any map scale.
+
 ### v1.3.0 (2026-12-02)
 
 - Added native **GeoTIFF (`.tif` / `.tiff`)** Digital Terrain Model support (`dtm_contours.py`) alongside ESRI ASCII Grid (`.asc`), including compressed rasters (`tifffile` + `imagecodecs`), direct `GeoKeyDirectoryTag` / `ModelPixelScaleTag` / `ModelTiepointTag` / `ModelTransformationTag` parsing, and `GDAL_NODATA` handling.

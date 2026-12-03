@@ -43,6 +43,7 @@
   "legend_building": "Edificio",
   "legend_urban": "Zona residencial / ind.",
   "legend_church": "Lugar de culto (iglesia)",
+  "legend_place_of_worship_other": "Lugar de culto (otro)",
   "legend_station": "Estación de ferrocarril",
   "legend_castle": "Castillo o torre",
   "legend_hospital": "Hospital",

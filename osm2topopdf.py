@@ -7,7 +7,7 @@ Python and developed with the help of Gemini.
 Released under GPLv3.
 """
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 print(f"Starting osm2topopdf v{VERSION} cartographic engine...", flush=True)
 import argparse
 import configparser

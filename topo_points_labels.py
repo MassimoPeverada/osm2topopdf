@@ -9,9 +9,11 @@ from topo_labels_config import (
 )
 import matplotlib.patheffects as PathEffects
 from shapely.geometry import box
+from matplotlib.font_manager import FontProperties
+from matplotlib.patches import FancyBboxPatch
+from matplotlib.textpath import TextPath
 
-LABEL_DEDUP_RADIUS_M = 400.0  # Minimum radius (in meters) between identical labels
-
+LABEL_DEDUP_RADIUS_M = 400.0
 
 def draw_points_and_labels(
     ax,
@@ -49,12 +51,17 @@ def draw_points_and_labels(
           custom_rule = match_custom_node(row, custom_styles, map_scale=scale)
         elif row.geometry.geom_type in ("Polygon", "MultiPolygon"):
           custom_rule = match_custom_area(row, custom_styles, map_scale=scale)
+          if custom_rule is None:
+            custom_rule = match_custom_node(row, custom_styles, map_scale=scale)
         else:
           custom_rule = match_custom_line(row, custom_styles, map_scale=scale)
 
       if custom_rule is not None:
         cat = custom_rule.get("id")
-        if is_node:
+        if is_node or (
+            row.geometry.geom_type in ("Polygon", "MultiPolygon")
+            and "marker" in custom_rule
+        ):
           t1 = (
               str(row.get("clean_name", "")).strip()
               if custom_rule.get("show_label")
@@ -118,7 +125,6 @@ def draw_points_and_labels(
             and row.geometry.area > 5000000
         ):
           font_code = "Text12G"
-
       if t1 in custom_prio:
         prio = custom_prio.get(t1)
       if not has_icon and not t1 and not t2:
@@ -176,7 +182,6 @@ def draw_points_and_labels(
           "custom_bg_color": custom_bg_col,
       })
 
-  # Deduplication within LABEL_DEDUP_RADIUS_M
   candidates.sort(key=lambda c: c.get("prio"), reverse=True)
   dedup = []
   for item in candidates:
@@ -190,7 +195,7 @@ def draw_points_and_labels(
       if not item.get("has_icon"):
         continue
     dedup.append(item)
-  # Collision detection and frame border check
+
   occ_boxes = []
   if flag_pts:
     u = (1.1 * symscale * scale) / 1000.0
@@ -240,18 +245,24 @@ def draw_points_and_labels(
       y_txt = y
       va_align = "center_baseline"
 
+    is_boxed = item.get("cat") in ("TextHiking3", "TextBike3", "TextRoad")
+    has_desc = any(ch in "gjpqyçşţąęįųŋȝþ,;()[]{}_|" for ch in text) if text else False
+
     text_box = None
     if text:
       w_factor = 0.68 if fweight == "bold" else 0.58
       w_m = (max(len(r) for r in lines_txt) * fsize * w_factor * pt_to_m) + (
           0.6 * symscale * pt_to_m
       )
-      h_m = (num_lines * fsize * 1.35 * pt_to_m) + (0.4 * symscale * pt_to_m)
+      h_factor = 1.02 if (is_boxed and not has_desc) else 1.35
+      h_m = (num_lines * fsize * h_factor * pt_to_m) + (0.4 * symscale * pt_to_m)
+      half_w = w_m * 0.5
+      half_h = h_m * 0.5
       if va_align == "bottom":
-        text_box = box(x - w_m / 2, y_txt, x + w_m / 2, y_txt + h_m)
+        text_box = box(x - half_w, y_txt, x + half_w, y_txt + h_m)
       else:
         text_box = box(
-            x - w_m / 2, y_txt - h_m / 2, x + w_m / 2, y_txt + h_m / 2
+            x - half_w, y_txt - half_h, x + half_w, y_txt + half_h
         )
       if (inner_area is not None and not inner_area.contains(text_box)) or any(
           text_box.intersects(b) for b in occ_boxes
@@ -266,7 +277,6 @@ def draw_points_and_labels(
       occ_boxes.append(text_box)
 
     drawn_count += 1
-
     if item.get("has_icon") and item.get("marker"):
       cat_id = item.get("cat")
       m_sz = item.get("msize")
@@ -437,52 +447,80 @@ def draw_points_and_labels(
           ax.scatter(x, y, **scatter_kw)
 
     if text:
-      t = ax.text(
-          x,
-          y_txt,
-          text,
-          fontsize=fsize,
-          fontweight=fweight,
-          fontstyle=fstyle,
-          color=col,
-          ha="center",
-          va=va_align,
-          zorder=115,
-      )
+      if is_boxed:
+        fp = FontProperties(family="sans-serif", weight=fweight, style=fstyle)
+        tp = TextPath((0, 0), text, size=fsize, prop=fp)
+        bb = tp.get_extents()
+        glyph_w_m = bb.width * pt_to_m
+        glyph_h_m = bb.height * pt_to_m
 
-      if item.get("cat") == "TextHiking3":
-        t.set_bbox(
-            dict(
-                boxstyle="round,pad=0.18",
-                facecolor="white",
-                edgecolor="#ff0000",
-                lw=0.6 * symscale,
-            )
+        pad_x = 0.28 * fsize * pt_to_m
+        pad_y = 0.22 * fsize * pt_to_m
+        box_w = glyph_w_m + 2.0 * pad_x
+        box_h = glyph_h_m + 2.0 * pad_y
+
+        if va_align == "bottom":
+          box_cy = y_txt + box_h * 0.5
+        else:
+          box_cy = y_txt
+
+        # Centra verticalmente l'inchiostro reale dei glifi dentro il riquadro
+        glyph_center_offset = (bb.y0 + bb.height * 0.5) * pt_to_m
+        y_draw = box_cy - glyph_center_offset
+
+        if item.get("cat") == "TextHiking3":
+          bstyle = f"round,pad=0,rounding_size={0.18 * fsize * pt_to_m}"
+          fcol, ecol, blw = "white", "#ff0000", 0.6 * symscale
+        elif item.get("cat") == "TextBike3":
+          bstyle = f"round,pad=0,rounding_size={0.18 * fsize * pt_to_m}"
+          fcol, ecol, blw = "#ffd166", "#8e007a", 0.6 * symscale
+        else:  # TextRoad
+          bstyle = "square,pad=0"
+          fcol, ecol, blw = "#fff65c", "#000000", 0.5 * symscale
+
+        patch = FancyBboxPatch(
+            (x - box_w * 0.5, box_cy - box_h * 0.5),
+            box_w,
+            box_h,
+            boxstyle=bstyle,
+            facecolor=fcol,
+            edgecolor=ecol,
+            linewidth=blw,
+            zorder=114,
         )
-      elif item.get("cat") == "TextBike3":
-        t.set_bbox(
-            dict(
-                boxstyle="round,pad=0.18",
-                facecolor="#ffd166",
-                edgecolor="#8e007a",
-                lw=0.6 * symscale,
-            )
-        )
-      elif item.get("cat") == "TextRoad":
-        t.set_bbox(
-            dict(
-                boxstyle="square,pad=0.18",
-                facecolor="#fff65c",
-                edgecolor="#000000",
-                lw=0.5 * symscale,
-            )
+        ax.add_patch(patch)
+
+        ax.text(
+            x,
+            y_draw,
+            text,
+            fontsize=fsize,
+            fontweight=fweight,
+            fontstyle=fstyle,
+            color=col,
+            ha="center",
+            va="baseline",
+            zorder=115,
         )
       else:
+        t = ax.text(
+            x,
+            y_txt,
+            text,
+            fontsize=fsize,
+            fontweight=fweight,
+            fontstyle=fstyle,
+            color=col,
+            ha="center",
+            va=va_align,
+            zorder=115,
+        )
         t.set_path_effects([
             PathEffects.withStroke(
                 linewidth=1.4 * symscale, foreground="white"
             )
         ])
+
   print(
       f"  Labels/icons drawn: {drawn_count} (out of {len(dedup)} OSM candidates)",
       flush=True,
