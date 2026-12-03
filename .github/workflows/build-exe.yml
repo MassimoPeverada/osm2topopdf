@@ -37,8 +37,8 @@ jobs:
       - name: Generate third-party licenses
         shell: python
         run: |
-          import importlib.metadata as md, os
-          out = ["THIRD-PARTY PYTHON PACKAGES & LICENSES\n", "=" * 50 + "\n\n"]
+          import importlib.metadata as md, os, glob
+          out = ["THIRD-PARTY PYTHON PACKAGES & FULL LICENSES\n", "=" * 60 + "\n\n"]
           seen = set()
           skip = {"pip", "setuptools", "wheel", "pyinstaller", "pyinstaller-hooks-contrib"}
           for d in sorted(md.distributions(), key=lambda x: (x.metadata["Name"] or "").lower()):
@@ -46,18 +46,26 @@ jobs:
               if not name or name.lower() in seen or name.lower() in skip:
                   continue
               seen.add(name.lower())
-              lic = d.metadata.get("License") or d.metadata.get("License-Expression") or "See below"
-              out.append(f"PACKAGE: {name} ({d.version}) - {lic.splitlines()[0]}\n")
-              for f in (d.files or []):
-                  if os.path.basename(str(f)).upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE")):
+              lic = d.metadata.get("License-Expression") or d.metadata.get("License") or ""
+              lic_line = lic.splitlines()[0].strip() if lic else ""
+              if not lic_line or len(lic_line) > 60 or lic_line.startswith("="):
+                  cls = [c.split("::")[-1].strip() for c in d.metadata.get_all("Classifier", []) if c.startswith("License ::")]
+                  lic_line = "; ".join(cls) or "See full license text below"
+              out.append(f"{'=' * 60}\nPACKAGE: {name} ({d.version})\nLICENSE: {lic_line}\n{'-' * 60}\n")
+              dist_dir = str(d._path)
+              candidates = glob.glob(os.path.join(dist_dir, "*")) + glob.glob(os.path.join(dist_dir, "licenses", "*"))
+              found = []
+              for p in sorted(candidates):
+                  if os.path.isfile(p) and os.path.basename(p).upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE")):
                       try:
-                          p = f.locate()
-                          if os.path.isfile(p):
-                              txt = f.read_text(encoding="utf-8", errors="ignore").strip()
-                              if txt:
-                                  out.append(txt + "\n" + "-" * 50 + "\n")
+                          txt = open(p, encoding="utf-8", errors="ignore").read().strip()
+                          if txt:
+                              found.append(txt)
                       except Exception:
                           pass
+              if not found and lic and len(lic.splitlines()) > 1:
+                  found.append(lic.strip())
+              out.append(("\n\n".join(found) if found else "(See package metadata)") + "\n\n")
           with open("package/THIRD_PARTY_LICENSES.txt", "w", encoding="utf-8") as fp:
               fp.writelines(out)
       - uses: actions/upload-artifact@v5
@@ -94,8 +102,8 @@ jobs:
       - name: Generate third-party licenses
         shell: python
         run: |
-          import importlib.metadata as md, os
-          out = ["THIRD-PARTY PYTHON PACKAGES & LICENSES\n", "=" * 50 + "\n\n"]
+          import importlib.metadata as md, os, glob
+          out = ["THIRD-PARTY PYTHON PACKAGES & FULL LICENSES\n", "=" * 60 + "\n\n"]
           seen = set()
           skip = {"pip", "setuptools", "wheel", "pyinstaller", "pyinstaller-hooks-contrib"}
           for d in sorted(md.distributions(), key=lambda x: (x.metadata["Name"] or "").lower()):
@@ -103,18 +111,26 @@ jobs:
               if not name or name.lower() in seen or name.lower() in skip:
                   continue
               seen.add(name.lower())
-              lic = d.metadata.get("License") or d.metadata.get("License-Expression") or "See below"
-              out.append(f"PACKAGE: {name} ({d.version}) - {lic.splitlines()[0]}\n")
-              for f in (d.files or []):
-                  if os.path.basename(str(f)).upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE")):
+              lic = d.metadata.get("License-Expression") or d.metadata.get("License") or ""
+              lic_line = lic.splitlines()[0].strip() if lic else ""
+              if not lic_line or len(lic_line) > 60 or lic_line.startswith("="):
+                  cls = [c.split("::")[-1].strip() for c in d.metadata.get_all("Classifier", []) if c.startswith("License ::")]
+                  lic_line = "; ".join(cls) or "See full license text below"
+              out.append(f"{'=' * 60}\nPACKAGE: {name} ({d.version})\nLICENSE: {lic_line}\n{'-' * 60}\n")
+              dist_dir = str(d._path)
+              candidates = glob.glob(os.path.join(dist_dir, "*")) + glob.glob(os.path.join(dist_dir, "licenses", "*"))
+              found = []
+              for p in sorted(candidates):
+                  if os.path.isfile(p) and os.path.basename(p).upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE")):
                       try:
-                          p = f.locate()
-                          if os.path.isfile(p):
-                              txt = f.read_text(encoding="utf-8", errors="ignore").strip()
-                              if txt:
-                                  out.append(txt + "\n" + "-" * 50 + "\n")
+                          txt = open(p, encoding="utf-8", errors="ignore").read().strip()
+                          if txt:
+                              found.append(txt)
                       except Exception:
                           pass
+              if not found and lic and len(lic.splitlines()) > 1:
+                  found.append(lic.strip())
+              out.append(("\n\n".join(found) if found else "(See package metadata)") + "\n\n")
           with open("package/THIRD_PARTY_LICENSES.txt", "w", encoding="utf-8") as fp:
               fp.writelines(out)
       - uses: actions/upload-artifact@v5
