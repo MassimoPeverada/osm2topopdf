@@ -14,8 +14,8 @@
 ' ==============================================================================
 
 ' Hide first-aid stations / sports infirmaries while keeping major hospitals
-amenity=first_aid
-amenity=hospital; emergency=first_aid,yes; area < 1000
+'amenity=first_aid
+'amenity=hospital; emergency=first_aid,yes; area < 1000
 
 ' Hide aerialways / ski lifts completely (uncomment if needed)
 ' aerialway=*

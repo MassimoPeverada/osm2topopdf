@@ -38,22 +38,47 @@ Released under the **GNU General Public License v3.0 (GPLv3)**.
 
 ---
 
-## Requirements & Installation
+## Installation
 
-Requires **Python 3.10 or higher** (tested on Python 3.13).
+You can run **osm2topopdf** either by downloading the **precompiled portable executables** (Windows and Linux, no Python required) or by running directly from **Python source** (Windows, Linux, and macOS).
+
+### Option 1: Precompiled Portable Executables (Windows & Linux – No Python required)
+
+Download the latest archive for your operating system from the [**Releases**](https://github.com/MassimoPeverada/osm2topopdf/releases/latest) page and extract it to a local folder (e.g., `C:\osm2topopdf` on Windows or `~/osm2topopdf` on Linux):
+
+* **Windows:**
+  * **`osm2topopdf-onedir`** *(Recommended)*: Starts instantaneously; keep `osm2topopdf-onedir.exe` together with its `_internal` folder and configuration `.txt` files.
+  * **`osm2topopdf-onefile`**: Single standalone `.exe` file (takes a few seconds to unpack on each launch).
+  * Open Command Prompt inside the extracted folder and run:
+    ```cmd
+    osm2topopdf-onedir.exe -track your_track.gpx -outpdf map.pdf
+    ```
+
+* **Linux (x86_64):**
+  * **`osm2topopdf-onedir`** *(Recommended)*: Extract the archive and open a terminal inside the extracted folder.
+  * If downloaded via browser, grant execute permission once:
+    ```bash
+    chmod +x osm2topopdf-onedir
+    ```
+  * Run the executable using `./` before its name:
+    ```bash
+    ./osm2topopdf-onedir -track your_track.gpx -outpdf map.pdf
+    ```
+
+### Option 2: Running from Python Source (Windows, Linux & macOS)
+
+Requires **Python 3.10 or higher** (tested on Python 3.12 / 3.13).
 
 1. **Download the repository:**
-   * **Option A (ZIP download – no Git required):** Click the green **Code** button at the top of the GitHub page -> **Download ZIP**, extract it to a local folder (e.g., `C:\osm2topopdf`), and open a terminal inside that folder.
-   * **Option B (using Git):**
-     ```cmd
+   * **ZIP download (no Git required):** Click the green **Code** button at the top of the GitHub page -> **Download ZIP**, extract it to a local folder (e.g., `C:\osm2topopdf` or `~/osm2topopdf`), and open a terminal inside that folder.
+   * **Using Git:**
+     ```bash
      git clone https://github.com/MassimoPeverada/osm2topopdf.git
      cd osm2topopdf
      ```
-     *(To install Git on Windows via terminal:
-     winget install --id Git.Git -e --source winget    
-     After installation, close and reopen Command Prompt or PowerShell so Windows recognizes the new git command.)*
+     *(If Git is not installed: on Windows run `winget install --id Git.Git -e --source winget` and reopen your terminal; on Debian/Ubuntu/Mint Linux run `sudo apt update && sudo apt install git`; on macOS run `xcode-select --install`.)*
 
-2. *(Recommended)* **Create and activate a virtual environment** to avoid system permission errors (`PermissionError: [Errno 13]` on Windows 11 / Linux / macOS):
+2. *(Recommended)* **Create and activate a virtual environment** to avoid system permission errors (`PermissionError: [Errno 13]` / `externally-managed-environment`):
    * **Windows (Command Prompt):**
      ```cmd
      python -m venv venv
@@ -64,9 +89,9 @@ Requires **Python 3.10 or higher** (tested on Python 3.13).
      python3 -m venv venv
      source venv/bin/activate
      ```
-     *(Note for Debian/Ubuntu Linux: if `venv` or `pip` is missing, run `sudo apt install python3-venv python3-pip` before creating the virtual environment.)*
+     *(Note for Debian/Ubuntu/Mint Linux: if `venv` or `pip` is missing, run `sudo apt update && sudo apt install python3-venv python3-pip`—or `python3.12-venv` on Ubuntu 24.04 / Linux Mint 22—before creating the virtual environment.)*
 
-3. *(Optional)* **Ensure `pip` is installed** (if missing inside your environment):
+3. *(Optional)* **Ensure `pip` is installed** (if missing inside your virtual environment):
    * **Windows:**
      ```cmd
      python -m ensurepip --upgrade
@@ -77,7 +102,7 @@ Requires **Python 3.10 or higher** (tested on Python 3.13).
      ```
 
 4. **Install the required Python libraries:**
-   ```cmd
+   ```bash
    pip install -r requirements.txt
    ```
 
@@ -111,8 +136,6 @@ python osm2topopdf.py -track main_route.gpx -trackvar variant1.gpx variant2.gpx 
 ## Command-Line Options
 
 Running `python osm2topopdf.py` with no arguments prints the full help message and creates a default `osm2topopdf.ini` configuration file if one does not exist.
-
-### Input & Output Files
 
 ### Input & Output Files
 
@@ -376,6 +399,10 @@ Planned features and improvements for upcoming releases (v1.3.0+):
 - **Additional Language Packs:** Community translations (e.g., Portuguese, Dutch, Polish) via `lang_<code>.json` files.
 
 ## Changelog
+
+### v1.3.2 (2026-12-05)
+
+- Minor bug fixes (immediate exit when a main GPX file is missing and updated Linux installation notes).
 
 ### v1.3.1 (2026-12-03)
 

@@ -7,7 +7,7 @@ Python and developed with the help of Gemini.
 Released under GPLv3.
 """
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 print(f"Starting osm2topopdf v{VERSION} cartographic engine...", flush=True)
 import argparse
 import configparser
@@ -1190,7 +1190,8 @@ def main():
           file=sys.stderr,
           flush=True,
       )
-      continue
+      sys.exit(1)
+
     print(f"Loading GPX track: {path_main}", flush=True)
     try:
       gdf_m, ep, lbl, t_name, g_col = load_gpx_track(

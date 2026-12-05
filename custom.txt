@@ -10,99 +10,99 @@
 # ------------------------------------------------------------------------------
 
 # Vineyards (Topographic olive-green vertical hatch, calibrated for 1:5k-1:25k)
-[AREA]
-match = landuse=vineyard
-color = #edf6db
-alpha = 0.85
-border_color = #85a64b
-border_width = 0.35
-border_dash = solid
-zorder = 13
-font = Text4G
-priority = 92
-label = yes
-hatch = |
-hatch_color = #6b8e35
-hatch_spacing = 0.85
-hatch_size = 3.2
-hatch_alpha = 0.85
-legend = Vineyard
+#[AREA]
+#match = landuse=vineyard
+#color = #edf6db
+#alpha = 0.85
+#border_color = #85a64b
+#border_width = 0.35
+#border_dash = solid
+#zorder = 13
+#font = Text4G
+#priority = 92
+#label = yes
+#hatch = |
+#hatch_color = #6b8e35
+#hatch_spacing = 0.85
+#hatch_size = 3.2
+#hatch_alpha = 0.85
+#legend = Vineyard
 
 # Orchards & Olive Groves (Dotted / degree symbol fill on light warm green)
-[AREA]
-match = landuse=orchard
-color = #e6f4d7
-alpha = 0.85
-border_color = #7ca345
-border_width = 0.35
-border_dash = solid
-zorder = 13
-font = Text4G
-priority = 92
-label = yes
-hatch = °
-hatch_color = #5b8229
-hatch_spacing = 0.90
-hatch_size = 3.6
-hatch_alpha = 0.85
-legend = Orchard / Olive grove
+#[AREA]
+#match = landuse=orchard
+#color = #e6f4d7
+#alpha = 0.85
+#border_color = #7ca345
+#border_width = 0.35
+#border_dash = solid
+#zorder = 13
+#font = Text4G
+#priority = 92
+#label = yes
+#hatch = °
+#hatch_color = #5b8229
+#hatch_spacing = 0.90
+#hatch_size = 3.6
+#hatch_alpha = 0.85
+#legend = Orchard / Olive grove
 
 # ------------------------------------------------------------------------------
 # LINES [LINE]
 # ------------------------------------------------------------------------------
 
 # High-Voltage Power Lines (Visible on detailed & medium scales)
-[LINE]
-match = power=line, power=minor_line, power=cable; scale<=50000
-color = #4a4e69
-width = 0.75
-dash = dashdot
-alpha = 0.85
-zorder = 48
-font = Text4
-priority = 25
-label = no
-legend = High-voltage power line
+#[LINE]
+#match = power=line, power=minor_line, power=cable; scale<=50000
+#color = #4a4e69
+#width = 0.75
+#dash = dashdot
+#alpha = 0.85
+#zorder = 48
+#font = Text4
+#priority = 25
+#label = no
+#legend = High-voltage power line
 
 # Via Ferrata / Equipped Mountain Routes
-[LINE]
-match = highway=via_ferrata
-color = #d90429
-width = 1.35
-border_color = #ffffff
-border_width = 2.1
-dash = dashed
-alpha = 1.0
-zorder = 51
-font = Text4G
-priority = 15
-label = yes
-legend = Via ferrata
+#[LINE]
+#match = highway=via_ferrata
+#color = #d90429
+#width = 1.35
+#border_color = #ffffff
+#border_width = 2.1
+#dash = dashed
+#alpha = 1.0
+#zorder = 51
+#font = Text4G
+#priority = 15
+#label = yes
+#legend = Via ferrata
 
 # ------------------------------------------------------------------------------
 # POINTS OF INTEREST [NODE]
 # ------------------------------------------------------------------------------
 
 # Bicycle Rental & Repair Stations (Composite sign: yellow square + black SVG bicycle)
-[NODE]
-match = amenity=bicycle_rental,bicycle_repair_station
-bg_marker = square
-bg_color = #ffd600
-color = #000000
-loadsvg = bicycle.txt
-size = 44
-font = Text4
-priority = 94
-label = yes
-legend = Bike rental / Repair
+#[NODE]
+#match = amenity=bicycle_rental,bicycle_repair_station
+#bg_marker = square
+#bg_color = #ffd600
+#color = #000000
+#loadsvg = bicycle.txt
+#size = 44
+#font = Text4
+#priority = 94
+#label = yes
+#legend = Bike rental / Repair
 
 # Hotels (Red hut icon)
-[NODE]
-match = tourism=hotel
-marker = alpine_hut
-color = #bf0000
-size = 26
-font = Text4
-priority = 94
-label = yes
-legend = Hotel
+#[NODE]
+#match = tourism=hotel
+#marker = alpine_hut
+#color = #bf0000
+#size = 26
+#font = Text4
+#priority = 94
+#label = yes
+#legend = Hotel
