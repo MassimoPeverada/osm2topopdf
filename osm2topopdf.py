@@ -7,7 +7,7 @@ Python and developed with the help of Gemini.
 Released under GPLv3.
 """
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 print(f"Starting osm2topopdf v{VERSION} cartographic engine...", flush=True)
 import argparse
 import configparser
@@ -1653,9 +1653,45 @@ def main():
       ),
   }
 
+#  print(f"Saving PDF: {args.outpdf}", flush=True)
+#  fig.savefig(args.outpdf, format="pdf", metadata=pdf_metadata)
+#  plt.close(fig)
+#  replaced with:
+
   print(f"Saving PDF: {args.outpdf}", flush=True)
-  fig.savefig(args.outpdf, format="pdf", metadata=pdf_metadata)
+  import io
+  pdf_buf = io.BytesIO()
+  fig.savefig(pdf_buf, format="pdf", metadata=pdf_metadata)
   plt.close(fig)
+  pdf_bytes = pdf_buf.getvalue()
+  pdf_buf.close()
+
+  tmp_build_pdf = args.outpdf + ".build.pdf"
+  for attempt in range(5):
+    try:
+      with open(tmp_build_pdf, "wb") as f_out:
+        f_out.write(pdf_bytes)
+      os.replace(tmp_build_pdf, args.outpdf)
+      break
+    except PermissionError:
+      if attempt < 4:
+        time.sleep(0.4)
+      else:
+        if os.path.exists(tmp_build_pdf):
+          try:
+            os.remove(tmp_build_pdf)
+          except OSError:
+            pass
+        print(
+            f"[ERROR] Output PDF file '{args.outpdf}' is currently locked or open in another program. "
+            "Close it (or disable Windows Explorer preview pane) and try again.",
+            file=sys.stderr,
+            flush=True,
+        )
+        sys.exit(1)
+
+
+
   georeference_pdf(
       args.outpdf,
       xmin,

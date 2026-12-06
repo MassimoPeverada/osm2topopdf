@@ -1,3 +1,4 @@
+import numpy as np
 from topo_custom import draw_custom_lines
 import math
 import geopandas as gpd
@@ -322,6 +323,111 @@ def _label_major_contours(ax, c_pri, utm_bbox):
         ])
         placed_points.append((px, py))
 
+# National / international borders (boundary=administrative + admin_level=2)
+def _draw_national_borders(ax, lines, scale=25000, symscale=1.0):
+  """Draw international/national borders (admin_level=2) with a wide light-grey halo and dark-grey dash-cross line."""
+  borders = lines[
+      (_col(lines, "boundary") == "administrative")
+      & (_col(lines, "admin_level").astype(str).str.strip() == "2")
+  ]
+  if borders.empty:
+    return
+
+  merged = linemerge(borders.geometry.unary_union)
+  if merged is None or merged.is_empty:
+    return
+
+  gs_borders = gpd.GeoSeries([merged], crs=borders.crs)
+  gs_borders.plot(
+      ax=ax,
+      color="#8a8a8a",
+      linewidth=4.6 * symscale,
+      alpha=0.28,
+      capstyle="round",
+      joinstyle="round",
+      zorder=57.0,
+  )
+
+  mm_to_m = (float(scale) * symscale) / 1000.0
+  dash_len = 2.6 * mm_to_m
+  gap_len = 1.15 * mm_to_m
+  cross_half = 0.55 * mm_to_m
+
+  parts = (
+      list(merged.geoms)
+      if isinstance(merged, MultiLineString)
+      else ([merged] if isinstance(merged, LineString) else [])
+  )
+  dash_geoms = []
+  cross_geoms = []
+
+  for ls in parts:
+    coords = np.asarray(ls.coords, dtype=np.float64)
+    if len(coords) < 2:
+      continue
+    seg_lens = np.hypot(np.diff(coords[:, 0]), np.diff(coords[:, 1]))
+    s = np.concatenate(([0.0], np.cumsum(seg_lens)))
+    total_s = s[-1]
+    if total_s <= 0.0:
+      continue
+
+    pos = 0.0
+    while pos < total_s:
+      s1 = min(pos + dash_len, total_s)
+      if s1 - pos > 0.2 * mm_to_m:
+        p0 = ls.interpolate(pos)
+        p1 = ls.interpolate(s1)
+        idx_mid = np.where((s > pos) & (s < s1))[0]
+        pts = (
+            [(p0.x, p0.y)]
+            + [(coords[i, 0], coords[i, 1]) for i in idx_mid]
+            + [(p1.x, p1.y)]
+        )
+        dash_geoms.append(LineString(pts))
+      pos = s1 + gap_len
+      if pos >= total_s:
+        break
+      pt_c = ls.interpolate(pos)
+      pa = ls.interpolate(max(0.0, pos - 0.5))
+      pb = ls.interpolate(min(total_s, pos + 0.5))
+      dx, dy = pb.x - pa.x, pb.y - pa.y
+      norm = math.hypot(dx, dy)
+      if norm > 0.0:
+        ux, uy = dx / norm, dy / norm
+        nx, ny = -uy, ux
+        cx, cy = pt_c.x, pt_c.y
+        cross_geoms.append(
+            LineString([
+                (cx - ux * cross_half, cy - uy * cross_half),
+                (cx + ux * cross_half, cy + uy * cross_half),
+            ])
+        )
+        cross_geoms.append(
+            LineString([
+                (cx - nx * cross_half, cy - ny * cross_half),
+                (cx + nx * cross_half, cy + ny * cross_half),
+            ])
+        )
+      pos += gap_len
+
+  if dash_geoms:
+    gpd.GeoSeries(dash_geoms, crs=borders.crs).plot(
+        ax=ax,
+        color="#2b2b2b",
+        linewidth=0.85 * symscale,
+        capstyle="butt",
+        zorder=57.1,
+    )
+  if cross_geoms:
+    gpd.GeoSeries(cross_geoms, crs=borders.crs).plot(
+        ax=ax,
+        color="#2b2b2b",
+        linewidth=0.80 * symscale,
+        capstyle="butt",
+        zorder=57.1,
+    )
+
+
 
 def draw_lines_and_contours(
     ax,
@@ -554,3 +660,5 @@ def draw_lines_and_contours(
           capstyle="butt",
           zorder=34.1,
       )
+
+  _draw_national_borders(ax, lines, scale=scale, symscale=symscale)

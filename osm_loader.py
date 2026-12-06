@@ -7,6 +7,7 @@ from pyproj import Transformer
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import linemerge, polygonize, unary_union
 
+# Core OpenStreetMap tag keys retained during XML parsing (plus admin_level for national borders)
 KEY_TAGS = {
     "name",
     "ele",
@@ -39,6 +40,7 @@ KEY_TAGS = {
     "shop",
     "office",
     "boundary",
+    "admin_level",
     "power",
     "sport",
     "contour",
@@ -275,7 +277,11 @@ def load_exclusion_rules(names_path="names.txt"):
       if ":" in s:
         prefix, val = s.split(":", 1)
         p_low = prefix.strip().lower()
-        val_low = val.strip().lower()
+        val_stripped = val.strip()
+        if len(val_stripped) >= 2 and val_stripped[0] == '"' and val_stripped[-1] == '"':
+          val_low = val_stripped[1:-1].lower()
+        else:
+          val_low = val_stripped.lower()
         if p_low == "begins" and val_low:
           text_rules.append(("b", val_low))
           continue
@@ -620,6 +626,10 @@ def load_osm_data(
       rural_node_ids.update(way_nids)
 
     is_closed = coords[:1] == coords[-1:] and len(coords) >= 4
+    is_admin_border = (
+        tags.get("boundary") == "administrative"
+        and str(tags.get("admin_level", "")).strip() == "2"
+    )
     has_area_tag = (
         (
             any(
@@ -638,6 +648,7 @@ def load_osm_data(
             )
             or tags.get("waterway") in ("riverbank", "dock", "boatyard")
         )
+        and not is_admin_border
         and tags.get("highway") is None
         and tags.get("waterway") in (None, "riverbank", "dock", "boatyard")
         and tags.get("barrier") is None
@@ -691,7 +702,29 @@ def load_osm_data(
     tags = rel_info["tags"]
 
     if tags.get("boundary") == "administrative":
+      if str(tags.get("admin_level", "")).strip() == "2":
+        way_members = _extract_relation_ways(rel_id, rel_map)
+        for _, wid in way_members:
+          coords = ways_coords.get(wid)
+          if not coords or len(coords) < 2:
+            continue
+          geom_w = LineString(coords)
+          if not geom_w.is_empty and geom_w.intersects(utm_bbox):
+            if _is_feature_filtered(tags, filter_rules, geom=geom_w, map_scale=map_scale):
+              continue
+            rec = dict(tags)
+            rec["clean_name"] = _filter_tag_name(
+                tags.get("name", ""),
+                tags,
+                excl_rules,
+                tag_rules,
+                geom=geom_w,
+                map_scale=map_scale,
+            )
+            rec["geometry"] = geom_w
+            line_records.append(rec)
       continue
+
 
     if tags.get("route") in ("hiking", "foot", "mtb", "bicycle", "road") or (
         tags.get("type") == "route" and "route" in tags

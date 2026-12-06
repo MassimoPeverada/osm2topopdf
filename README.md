@@ -400,6 +400,16 @@ Planned features and improvements for upcoming releases (v1.3.0+):
 
 ## Changelog
 
+### v1.3.3 (2026-12-06)
+
+- Added international / national borders (`boundary=administrative`, `admin_level=2`) rendered with a wide semi-transparent light-grey halo and centered dark-grey dash-cross line (`zorder = 57`), with automatic multilingual legend support (`en`, `it`, `fr`, `de`, `es`).
+- Masked internal buildings, roads, and water inside military areas (`landuse=military`, `military=*`) by default (standard topographic style, configurable via `SHOW_MILITARY_DETAILS = False` in `topo_polygons.py`).
+- Added support for railway stops (`railway=halt`, excluding subway, tram, and light rail) with train icon and label on both nodes and buildings.
+- Balanced `Text4G` and `Text4B` base font sizes (4.0 pt) to match `Text4` cartographic proportions, and refined default `names.txt` exclusions for small urban parks and gardens (< 10,000 m²).
+- Added optional double-quote support in `names.txt` text rules (`begins:`, `equals:`, `contains:`) to preserve intentional leading/trailing spaces.
+- Updated `custom.txt` example for bike shops (`shop=bicycle`) with an orange composite square sign (`#ff7b00`) matching bike rental/repair styling.
+- Restricted hospital icons to `amenity=hospital` features, preventing duplicate icons on individual hospital wings tagged only as `building=hospital`.
+
 ### v1.3.2 (2026-12-05)
 
 - Minor bug fixes (immediate exit when a main GPX file is missing and updated Linux installation notes).

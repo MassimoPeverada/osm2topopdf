@@ -1,3 +1,4 @@
+from topo_polygons import SHOW_MILITARY_DETAILS
 import math
 import re
 from matplotlib.legend_handler import HandlerBase
@@ -14,8 +15,8 @@ from topo_custom import (
 )
 from topo_symbols import TOPO_MARKERS
 
-BASE_LEGEND_ITEM_COUNT = 55
-
+# Increase by 1 every time you add a new built-in element to `items` in `draw_legend()`
+BASE_LEGEND_ITEM_COUNT = 56
 
 class _BoxSymbol:
 
@@ -359,6 +360,75 @@ class _HandlerRailwaySymbol(HandlerBase):
     )
     return (black_edge, white_dashes)
 
+class _NationalBorderSymbol:
+
+  def __init__(self, label):
+    self.label = label
+
+# Legend swatch for international / national borders (admin_level=2):
+# wide semi-transparent light-grey halo with a centered dark-grey dash-cross line
+
+class _HandlerNationalBorderSymbol(HandlerBase):
+
+  def create_artists(
+      self,
+      legend,
+      orig_handle,
+      xdescent,
+      ydescent,
+      width,
+      height,
+      fontsize,
+      trans,
+  ):
+    cy = ydescent + height * 0.5
+    x0 = xdescent
+    x1 = xdescent + width
+    cx = xdescent + width * 0.5
+    arm = min(width, height) * 0.22
+
+    halo = Line2D(
+        (x0, x1),
+        (cy, cy),
+        color="#8a8a8a",
+        lw=4.2,
+        alpha=0.28,
+        solid_capstyle="butt",
+        transform=trans,
+    )
+    dash_l = Line2D(
+        (x0, cx - arm * 1.65),
+        (cy, cy),
+        color="#2b2b2b",
+        lw=0.85,
+        solid_capstyle="butt",
+        transform=trans,
+    )
+    dash_r = Line2D(
+        (cx + arm * 1.65, x1),
+        (cy, cy),
+        color="#2b2b2b",
+        lw=0.85,
+        solid_capstyle="butt",
+        transform=trans,
+    )
+    cross_h = Line2D(
+        (cx - arm, cx + arm),
+        (cy, cy),
+        color="#2b2b2b",
+        lw=0.80,
+        solid_capstyle="butt",
+        transform=trans,
+    )
+    cross_v = Line2D(
+        (cx, cx),
+        (cy - arm, cy + arm),
+        color="#2b2b2b",
+        lw=0.80,
+        solid_capstyle="butt",
+        transform=trans,
+    )
+    return (halo, dash_l, dash_r, cross_h, cross_v)
 
 class _FlagSymbol:
 
@@ -644,6 +714,7 @@ def draw_legend(
           label=strings.get("legend_cycleway"),
       ),
       _RailwaySymbol(strings.get("legend_railway")),
+      _NationalBorderSymbol(strings.get("legend_national_border")),
       _AerialwaySymbol(strings.get("legend_aerialway")),
       _DamSymbol(strings.get("legend_dam")),
       Line2D(z, z, color="#5cc2d1", lw=0.9, label=strings.get("legend_waterway")),
@@ -700,10 +771,16 @@ def draw_legend(
           label=strings.get("legend_sports"),
       ),
       Patch(facecolor="#c9d6c8", edgecolor="#6c757d", label=strings.get("legend_cemetery")),
-      Patch(
-          facecolor="#f5d0d0",
+      CustomHatchedAreaSymbol(
+          facecolor="#d8c3c3" if not SHOW_MILITARY_DETAILS else "#f5d0d0",
           edgecolor="#c9184a",
+          linewidth=0.75,
           linestyle=(0, (4, 2)),
+          alpha=1.0,
+          hatch_angles=(45.0,) if not SHOW_MILITARY_DETAILS else (),
+          hatch_color="#c9184a",
+          hatch_width=0.35,
+          hatch_alpha=1.0,
           label=strings.get("legend_military"),
       ),
       Patch(facecolor="#c2995d", edgecolor="#2b2d42", label=strings.get("legend_building")),
@@ -925,6 +1002,7 @@ def draw_legend(
             _DamSymbol,
             CustomHatchedAreaSymbol,
             CustomCompositeNodeSymbol,
+            _NationalBorderSymbol,
         ),
     ):
       labels.append(v.label)
@@ -983,6 +1061,7 @@ def draw_legend(
           _DamSymbol: _HandlerDamSymbol(),
           CustomHatchedAreaSymbol: HandlerCustomHatchedArea(),
           CustomCompositeNodeSymbol: HandlerCustomCompositeNode(),
+          _NationalBorderSymbol: _HandlerNationalBorderSymbol(),
       },
       loc="upper left",
       bbox_to_anchor=(-0.02, y_legend),

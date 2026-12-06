@@ -33,10 +33,11 @@ def classify_feature(row, is_node=False):
     if _val(row, "highway") == "passing_place":
       return "highway_passing_place", name, ""
 
-    if _val(row, "railway") == "station":
-      if _val(row, "station") == "subway":
+    rw = _val(row, "railway")
+    if rw in ("station", "halt"):
+      if _val(row, "station") in ("subway", "tram", "light_rail"):
         return None, "", ""
-      return "railway_station", name, ""
+      return ("railway_station" if rw == "station" else "railway_halt"), name, ""
 
     hist = _val(row, "historic")
     amen = _val(row, "amenity")
@@ -224,10 +225,13 @@ def classify_feature(row, is_node=False):
     return f"landuse_{lu}", name, ""
   if _val(row, "aeroway") == "aerodrome" and name:
     return "aerodrome", name, ""
-  if amen == "hospital" or bld == "hospital":
+  if amen == "hospital":
     return "hospital", name, ""
-  if bld == "train_station":
-    return "railway_station", name, ""
+  rw_poly = _val(row, "railway")
+  if bld == "train_station" or rw_poly in ("station", "halt"):
+    if _val(row, "station") == "subway":
+      return None, "", ""
+    return ("railway_halt" if rw_poly == "halt" else "railway_station"), name, ""
   if bld and bld != "no" and name:
     return "building_stadium", name, ""
 

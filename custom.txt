@@ -83,6 +83,19 @@
 # POINTS OF INTEREST [NODE]
 # ------------------------------------------------------------------------------
 
+# Bike Shops (Composite sign: vivid orange square + black SVG bicycle)
+#[NODE]
+#match = shop=bicycle
+#bg_marker = square
+#bg_color = #ff7b00
+#color = #000000
+#loadsvg = bicycle.txt
+#size = 44
+#font = Text4
+#priority = 94
+#label = yes
+#legend = Bike shop
+
 # Bicycle Rental & Repair Stations (Composite sign: yellow square + black SVG bicycle)
 #[NODE]
 #match = amenity=bicycle_rental,bicycle_repair_station

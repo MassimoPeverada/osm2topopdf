@@ -2,6 +2,10 @@ import geopandas as gpd
 import pandas as pd
 from topo_custom import draw_custom_areas
 
+# Set to False to mask internal buildings, roads and water inside military areas.
+# Set to True to show internal details normally.
+SHOW_MILITARY_DETAILS = False
+
 
 def _col(df, name):
   return df[name] if name in df.columns else pd.Series(None, index=df.index)
@@ -88,13 +92,6 @@ LANDCOVER_STYLES = [
         0.35,
     ),
     (
-        "military",
-        lambda df: _col(df, "landuse") == "military",
-        "#f5d0d0",
-        "#c9184a",
-        0.5,
-    ),
-    (
         "urban",
         lambda df: _col(df, "landuse").isin(
             ["residential", "industrial", "commercial", "retail", "farmyard"]
@@ -136,6 +133,15 @@ OVERLAY_STYLES = [
         "#2b2d42",
         0.25,
         30,
+    ),
+    (
+        "military",
+        lambda df: (_col(df, "landuse") == "military")
+        | _col(df, "military").notna(),
+        "#d8c3c3" if not SHOW_MILITARY_DETAILS else "#f5d0d0",
+        "#c9184a",
+        0.75,
+        60 if not SHOW_MILITARY_DETAILS else 10,
     ),
 ]
 
@@ -206,9 +212,26 @@ def draw_topo_polygons(
             zorder=zord + 0.01,
         )
       else:
+        ls_ov = (0, (4, 2)) if name == "military" else "-"
         subset.plot(
-            ax=ax, facecolor=fcol, edgecolor=ecol, linewidth=lw, zorder=zord
+            ax=ax,
+            facecolor=fcol,
+            edgecolor=ecol,
+            linewidth=lw,
+            linestyle=ls_ov,
+            zorder=zord,
         )
+        if name == "military" and not SHOW_MILITARY_DETAILS:
+          import matplotlib as mpl
+          mpl.rcParams["hatch.linewidth"] = 0.25
+          subset.plot(
+              ax=ax,
+              facecolor="none",
+              edgecolor="#c9184a",
+              linewidth=0.0,
+              hatch="//////////",
+              zorder=zord + 0.01,
+          )
 
 
   if "boundary" in polygons.columns:

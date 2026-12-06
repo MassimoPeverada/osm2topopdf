@@ -4,8 +4,8 @@ from topo_symbols import TOPO_MARKERS
 
 TOPO_FONT_STYLES = {
     "Text4": (4.0, "normal", "normal", "#000000"),
-    "Text4B": (5.5, "normal", "italic", "#0054ff"),
-    "Text4G": (5.5, "normal", "normal", "#006100"),
+    "Text4B": (4.0, "normal", "italic", "#0054ff"),
+    "Text4G": (4.0, "normal", "normal", "#006100"),
     "Text5": (5.0, "bold", "normal", "#000000"),
     "Text6": (6.0, "bold", "normal", "#000000"),
     "Text8": (9.0, "bold", "normal", "#000000"),
@@ -30,6 +30,7 @@ KHARTUM_RULES = {
     "highway_passing_place": (166, "Text4", None, 0, False),
     "aerodrome": (145, "Text6", TOPO_MARKERS["airplane"], 52, True),
     "railway_station": (140, "Text4", TOPO_MARKERS["train"], 24, True),
+    "railway_halt": (139, "Text4", TOPO_MARKERS["train"], 24, True),
     "station_subway": (139, "Text4", TOPO_MARKERS["train"], 22, True),
     "natural_water": (138, "Text4B", None, 0, False),
     "waterway_river": (136, "Text4B", None, 0, False),

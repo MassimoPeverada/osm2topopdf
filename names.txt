@@ -21,6 +21,7 @@
 
 ' --- Tourism, sports, leisure & clubs ---
 @exclude: club=*
+@exclude: leisure=park, garden; area<5000
 @exclude: leisure=dance, fitness_centre
 @exclude: sport=boules, bowls
 @exclude: tourism=apartment, bed_and_breakfast, guest_house, hostel, hotel, motel
@@ -30,6 +31,10 @@
 
 ' ==============================================================================
 ' TEXT-BASED EXCLUSIONS (begins:, equals:, contains:)
+' Supported syntax:
+' begins: prefix       (case-insensitive prefix match; use quotes to keep spaces, e.g. begins: "casa ")
+' equals: exact name   (case-insensitive full match)
+' contains: substring  (case-insensitive substring match)
 ' ==============================================================================
 begins: aula
 begins: aule

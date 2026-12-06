@@ -31,6 +31,7 @@ DEFAULT_STRINGS = {
     "legend_footpath": "Footpath / trail",
     "legend_cycleway": "Cycle path / trail",
     "legend_railway": "Railway",
+    "legend_national_border": "National border",
     "legend_aerialway": "Cable car / funicular / ski lift",
     "legend_dam": "Dam / weir",
     "legend_waterway": "River / stream / creek",
