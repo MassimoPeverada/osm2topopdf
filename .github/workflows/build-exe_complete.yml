@@ -94,7 +94,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TARGET_TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
         run: |
-          gh release upload "$env:TARGET_TAG" osm2topopdf-windows-x64-portable-${{ matrix.mode }}.zip --clobber
+          gh release upload "$env:TARGET_TAG" osm2topopdf-windows-x64-portable-${{ matrix.mode }}.zip --repo "${{ github.repository }}" --clobber
   build-linux:
     runs-on: ubuntu-latest
     strategy:
@@ -173,4 +173,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TARGET_TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
         run: |
-          gh release upload "$TARGET_TAG" osm2topopdf-linux-x86_64-portable-${{ matrix.mode }}.zip --clobber
+          gh release upload "$TARGET_TAG" osm2topopdf-linux-x86_64-portable-${{ matrix.mode }}.zip --repo "${{ github.repository }}" --clobber
