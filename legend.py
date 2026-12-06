@@ -762,8 +762,17 @@ def draw_legend(
       Patch(
           facecolor="#bae8ff", edgecolor="#5cc2d1", label=strings.get("legend_water")
       ),
-      Patch(
-          facecolor="#cdeef7", edgecolor="#7cc6de", label=strings.get("legend_wetland")
+      CustomHatchedAreaSymbol(
+          facecolor="#cdeef7",
+          edgecolor="#7cc6de",
+          linewidth=0.5,
+          linestyle="-",
+          alpha=1.0,
+          hatch_angles=(45.0,),
+          hatch_color="#3399bb",
+          hatch_width=0.30,
+          hatch_alpha=1.0,
+          label=strings.get("legend_wetland"),
       ),
       Patch(
           facecolor="#d9f2d9",

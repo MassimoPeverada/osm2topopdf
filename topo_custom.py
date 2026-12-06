@@ -1191,10 +1191,11 @@ class HandlerCustomHatchedArea:
     )
     handlebox.add_artist(rect)
 
-    clip_box = shp_box(x0, y0, x0 + w, y0 + h)
+    pad = max(0.25, orig_handle.linewidth * 0.5)
+    clip_box = shp_box(x0 + pad, y0 + pad, x0 + w - pad, y0 + h - pad)
     cx, cy = x0 + w * 0.5, y0 + h * 0.5
     diag = math.hypot(w, h) * 0.65
-    step = max(2.2, min(w, h) * 0.42)
+    step = max(1.8, min(w, h) * 0.34)
     n_steps = int(math.ceil((2.0 * diag) / step)) + 1
 
     for ang in orig_handle.hatch_angles:
@@ -1210,7 +1211,7 @@ class HandlerCustomHatchedArea:
               xs,
               ys,
               color=orig_handle.hatch_color,
-              lw=max(0.35, min(0.8, orig_handle.hatch_width)),
+              lw=max(0.35, min(0.75, orig_handle.hatch_width)),
               alpha=orig_handle.hatch_alpha,
               solid_capstyle="butt",
               transform=trans,

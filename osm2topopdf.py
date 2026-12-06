@@ -7,16 +7,67 @@ Python and developed with the help of Gemini.
 Released under GPLv3.
 """
 
-VERSION = "1.3.3"
+import os
+import sys
+
+
+def _setup_colored_console():
+  if os.environ.get("NO_COLOR"):
+    return
+  use_color = False
+  if os.name == "nt":
+    try:
+      import ctypes
+      kernel32 = ctypes.windll.kernel32
+      for handle_id in (-11, -12):  # STD_OUTPUT_HANDLE, STD_ERROR_HANDLE
+        h = kernel32.GetStdHandle(handle_id)
+        mode = ctypes.c_uint32()
+        if kernel32.GetConsoleMode(h, ctypes.byref(mode)):
+          kernel32.SetConsoleMode(h, mode.value | 0x0004)
+          use_color = True
+    except Exception:
+      pass
+  else:
+    use_color = hasattr(sys.stdout, "isatty") and sys.stdout.isatty()
+
+  if not use_color:
+    return
+
+  class _ColorStream:
+    def __init__(self, stream):
+      self._stream = stream
+
+    def write(self, s):
+      if "[ERROR]" in s:
+        s = s.replace("[ERROR]", "\033[91;1m[ERROR]\033[0m\033[91m") + "\033[0m"
+      elif "[WARNING]" in s:
+        s = s.replace("[WARNING]", "\033[93;1m[WARNING]\033[0m\033[93m") + "\033[0m"
+      return self._stream.write(s)
+
+    def flush(self):
+      return self._stream.flush()
+
+    def isatty(self):
+      return getattr(self._stream, "isatty", lambda: False)()
+
+    def __getattr__(self, name):
+      return getattr(self._stream, name)
+
+  sys.stdout = _ColorStream(sys.stdout)
+  sys.stderr = _ColorStream(sys.stderr)
+
+
+_setup_colored_console()
+
+VERSION = "1.3.4"
 print(f"Starting osm2topopdf v{VERSION} cartographic engine...", flush=True)
 import argparse
 import configparser
 from datetime import datetime
 import math
-import os
 import re
-import sys
 import time
+
 import xml.etree.ElementTree as ET
 from dtm_contours import generate_contours_from_dtm
 import geopandas as gpd

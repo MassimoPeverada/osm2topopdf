@@ -5,6 +5,24 @@
 # Note: ';' acts as logical AND, ',' acts as logical OR.
 # ==============================================================================
 
+# Prisons / Penitentiary Complexes (Light neutral fill with fine 45° diagonal hatch)
+#[AREA]
+#match = amenity=prison
+#color = #e6e6e6
+#alpha = 0.90
+#border_color = #2b2d42
+#border_width = 0.25
+#border_dash = solid
+#zorder = 14
+#font = Text4
+#priority = 115
+#label = yes
+#hatch = /
+#hatch_color = #777777
+#hatch_spacing = 1.60
+#hatch_alpha = 0.85
+#legend = Prison / Penitentiary
+
 # ------------------------------------------------------------------------------
 # AREAS [AREA]
 # ------------------------------------------------------------------------------

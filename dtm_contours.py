@@ -5,7 +5,7 @@ import geopandas as gpd
 import matplotlib.pyplot as plt
 import numpy as np
 from pyproj import CRS, Transformer
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import binary_erosion, gaussian_filter
 from shapely.geometry import LineString, box
 from shapely.ops import transform as shp_transform
 
@@ -496,6 +496,8 @@ def generate_contours_from_dtm(
   if np.all(np.isnan(z_sub)):
     return gpd.GeoDataFrame(columns=["geometry"], crs=utm_epsg)
 
+  raw_valid_mask = ~np.isnan(z_sub)
+  is_partial_cov = False
   map_xmin, map_ymin, map_xmax, map_ymax = (
       shp_transform(to_src, utm_bbox).bounds if need_reproject else utm_bbox.bounds
   )
@@ -505,20 +507,31 @@ def generate_contours_from_dtm(
     z_map = z_sub[np.ix_(in_map_y, in_map_x)]
     cov_pct = 100.0 * float(np.count_nonzero(~np.isnan(z_map))) / float(z_map.size)
     if cov_pct < 98.0:
+      is_partial_cov = True
       print(
           f"[WARNING] DTM coverage is partial ({cov_pct:.1f}% of map area covered): "
           "some DTM tiles/sectors may be missing.",
           flush=True,
       )
 
+  # When DTM coverage is partial (e.g. national borders or missing tiles), erode
+  # the valid data mask by 2 pixels so truncated raster edges never produce
+  # artificial contour ripples or extrapolated fringes where elevation data ends.
+
+  keep_mask = (
+      binary_erosion(raw_valid_mask, iterations=2)
+      if is_partial_cov
+      else raw_valid_mask
+  )
 
   if smooth_sigma and smooth_sigma > 0:
-    valid_mask = ~np.isnan(z_sub)
-    z_zero = np.where(valid_mask, z_sub, 0.0)
-    w_blur = gaussian_filter(valid_mask.astype(np.float64), sigma=smooth_sigma)
+    z_zero = np.where(raw_valid_mask, z_sub, 0.0)
+    w_blur = gaussian_filter(raw_valid_mask.astype(np.float64), sigma=smooth_sigma)
     z_blur = gaussian_filter(z_zero, sigma=smooth_sigma)
     with np.errstate(invalid="ignore", divide="ignore"):
-      z_sub = np.where(w_blur > 0.1, z_blur / w_blur, np.nan)
+      z_sub = np.where(keep_mask & (w_blur > 0.5), z_blur / w_blur, np.nan)
+  elif is_partial_cov:
+    z_sub = np.where(keep_mask, z_sub, np.nan)
 
   X, Y = np.meshgrid(xs, ys)
   z_min = float(np.nanmin(z_sub))

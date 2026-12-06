@@ -1,4 +1,5 @@
 import geopandas as gpd
+import matplotlib as mpl
 import pandas as pd
 from topo_custom import draw_custom_areas
 
@@ -191,6 +192,16 @@ def draw_topo_polygons(
           linestyle=ls_ground,
           zorder=10,
       )
+      if layer_type == "wetlands":
+        mpl.rcParams["hatch.linewidth"] = 0.22
+        grp.plot(
+            ax=ax,
+            facecolor="none",
+            edgecolor="#3399bb",
+            linewidth=0.0,
+            hatch="//////////////",
+            zorder=10.01,
+        )
 
   for name, filter_fn, fcol, ecol, lw, zord in OVERLAY_STYLES:
     subset = polygons[filter_fn(polygons)].sort_values(
@@ -212,17 +223,33 @@ def draw_topo_polygons(
             zorder=zord + 0.01,
         )
       else:
-        ls_ov = (0, (4, 2)) if name == "military" else "-"
-        subset.plot(
-            ax=ax,
-            facecolor=fcol,
-            edgecolor=ecol,
-            linewidth=lw,
-            linestyle=ls_ov,
-            zorder=zord,
-        )
+        if name == "military":
+          subset.plot(
+              ax=ax,
+              facecolor=fcol,
+              edgecolor=fcol,
+              linewidth=lw,
+              linestyle="-",
+              zorder=zord,
+          )
+          subset.plot(
+              ax=ax,
+              facecolor="none",
+              edgecolor=ecol,
+              linewidth=lw,
+              linestyle=(0, (4, 2)),
+              zorder=zord + 0.005,
+          )
+        else:
+          subset.plot(
+              ax=ax,
+              facecolor=fcol,
+              edgecolor=ecol,
+              linewidth=lw,
+              linestyle="-",
+              zorder=zord,
+          )
         if name == "military" and not SHOW_MILITARY_DETAILS:
-          import matplotlib as mpl
           mpl.rcParams["hatch.linewidth"] = 0.25
           subset.plot(
               ax=ax,

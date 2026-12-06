@@ -150,7 +150,6 @@ Running `python osm2topopdf.py` with no arguments prints the full help message a
 | `-outpdf <file>` | `topo_map.pdf` | Output georeferenced PDF filename. |
 | `-config <file>` | `osm2topopdf.ini` | Path to the INI configuration file. |
 
-
 ### OSM Clipping Performance (`pyosmium`)
 
 | Option | Default | Description |
@@ -195,7 +194,7 @@ Running `python osm2topopdf.py` with no arguments prints the full help message a
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `-exclude <file>` | `names.txt` | Optional text file to hide unwanted labels via text rules (`begins: text`, `equals: text`, `contains: text`) or OSM tag/area rules (`@exclude: key=val1,val2` with optional area filter). |
+| `-exclude <file>` | `names.txt` | Optional text file to hide unwanted labels via text rules (`begins: text`, `equals: text`, `contains: text`, with optional `; except: ...` text or tag exceptions) or OSM tag/area rules (`@exclude: key=val1,val2` with optional area/scale filter). |
 | `-labels <file>` | `labels.txt` | Optional file for custom label coordinates, offsets, or priority overrides. |
 | `-filters <file>` | `osmfilters.txt` | Optional file to completely hide OSM features (node icons, ways, or polygons) matching tag, area, and scale rules (`key1=val1,val2; key2=val3; area < 1000; scale > 25000`), while keeping structural nodes intact. |
 | `-custom <file>` | `custom.txt` | Optional file with custom `[NODE]` (max 100), `[LINE]` (max 50), and `[AREA]` (max 25) cartographic styling rules and automatic legend entries. |
@@ -399,6 +398,18 @@ Planned features and improvements for upcoming releases (v1.3.0+):
 - **Additional Language Packs:** Community translations (e.g., Portuguese, Dutch, Polish) via `lang_<code>.json` files.
 
 ## Changelog
+
+### v1.3.4 (2026-12-06)
+
+- Added automatic ANSI terminal color highlighting for `[WARNING]` (bright yellow) and `[ERROR]` (bright red) messages across Windows, Linux, and macOS consoles (respecting `NO_COLOR` and non-TTY log redirection).
+- Eroded partial DTM coverage boundaries by 2 pixels (`binary_erosion`) and tightened Gaussian smoothing validity thresholds (`w_blur > 0.5`) to eliminate extrapolated contour artifacts along missing-tile or national-border edges.
+- Added a dense diagonal teal hatch pattern (`//////////////`, `#3399bb`) to wetland polygons (`natural=wetland`) on the map and synchronized the corresponding legend swatch.
+- Fixed national border extraction (`admin_level=2`) recursively descending into `subarea` child relations (which previously caused municipal/regional borders to render as international boundaries).
+- Added a solid fill-matched under-stroke beneath dashed military zone borders (`topo_polygons.py`) so adjacent urban or landuse outlines no longer bleed through the dash gaps.
+- Added a commented `[AREA]` preset for prisons and penitentiary complexes (`amenity=prison`, fine 45° diagonal hatch on a light neutral fill) to `custom.txt`.
+- Added per-rule `; except:` modifier support to `names.txt` (`begins:`, `equals:`, `contains:`) accepting both text substrings and tag expressions (e.g. `begins: "house " ; except: amenity=prison` or `contains: "house" ; except: "guest house"`).
+- Added a `SHOW_TUNNEL_RAILWAY = False` configuration flag in `topo_lines.py` to hide underground railway tunnel tracks by default while keeping surface railway stations visible.
+- Fixed closed polygons tagged with `barrier=*` alongside explicit area tags (such as `amenity=prison` or `landuse=military`) from being downgraded to line-only barriers (`osm_loader.py`), and added inner border clipping padding to hatched custom area swatches in the legend (`topo_custom.py`).
 
 ### v1.3.3 (2026-12-06)
 

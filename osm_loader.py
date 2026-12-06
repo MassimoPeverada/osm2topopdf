@@ -199,6 +199,62 @@ def load_exclusion_rules(names_path="names.txt"):
   if not names_path or not os.path.exists(names_path):
     return text_rules, tag_rules
 
+  def _strip_quotes(val_s):
+    v = val_s.strip()
+    if len(v) >= 2 and v[0] == '"' and v[-1] == '"':
+      return v[1:-1].lower()
+    return v.lower()
+
+  def _parse_tag_rule_expr(expr, line_num):
+    parts = [p.strip() for p in expr.split(";") if p.strip()]
+    tag_conds = []
+    area_conds = []
+    scale_conds = []
+    for part in parts:
+      p_low = part.lower()
+      if p_low == "area" or p_low.startswith(("area<", "area>", "area=", "area ")):
+        try:
+          op, val = _parse_numeric_cond(p_low, "area")
+          area_conds.append((op, val))
+        except ValueError:
+          print(
+              f"[WARNING] {names_path} (line {line_num}): invalid area condition in '{expr}'.",
+              flush=True,
+          )
+          return None
+      elif p_low == "scale" or p_low.startswith(("scale<", "scale>", "scale=", "scale ")):
+        try:
+          op, val = _parse_numeric_cond(p_low, "scale")
+          scale_conds.append((op, val))
+        except ValueError:
+          print(
+              f"[WARNING] {names_path} (line {line_num}): invalid scale condition in '{expr}'.",
+              flush=True,
+          )
+          return None
+      elif "=" in part:
+        k, v_str = part.split("=", 1)
+        k = k.strip().lower()
+        vals = {v.strip().lower() for v in v_str.split(",") if v.strip()}
+        if not k or not vals:
+          print(
+              f"[WARNING] {names_path} (line {line_num}): missing key or value in '{expr}'.",
+              flush=True,
+          )
+          return None
+        KEY_TAGS.add(k)
+        _NODE_POI_TAGS.add(k)
+        tag_conds.append((k, vals))
+      else:
+        print(
+            f"[WARNING] {names_path} (line {line_num}): invalid condition in '{expr}'.",
+            flush=True,
+        )
+        return None
+    if not tag_conds:
+      return None
+    return {"tags": tag_conds, "area": area_conds, "scale": scale_conds}
+
   with open(names_path, "r", encoding="utf-8", errors="ignore") as f:
     for line_num, line in enumerate(f, start=1):
       s = line.strip()
@@ -212,124 +268,78 @@ def load_exclusion_rules(names_path="names.txt"):
               flush=True,
           )
           continue
-
-        expr = s[9:].strip()
-        parts = [p.strip() for p in expr.split(";") if p.strip()]
-        tag_conds = []
-        area_conds = []
-        scale_conds = []
-        valid_rule = True
-
-        for part in parts:
-          p_low = part.lower()
-          if p_low == "area" or p_low.startswith(("area<", "area>", "area=", "area ")):
-            try:
-              op, val = _parse_numeric_cond(p_low, "area")
-              area_conds.append((op, val))
-            except ValueError:
-              print(
-                  f"[WARNING] {names_path} (line {line_num}): invalid area condition in '{s}'.",
-                  flush=True,
-              )
-              valid_rule = False
-              break
-          elif p_low == "scale" or p_low.startswith(("scale<", "scale>", "scale=", "scale ")):
-            try:
-              op, val = _parse_numeric_cond(p_low, "scale")
-              scale_conds.append((op, val))
-            except ValueError:
-              print(
-                  f"[WARNING] {names_path} (line {line_num}): invalid scale condition in '{s}'.",
-                  flush=True,
-              )
-              valid_rule = False
-              break
-          elif "=" in part:
-            k, v_str = part.split("=", 1)
-            k = k.strip().lower()
-            vals = {v.strip().lower() for v in v_str.split(",") if v.strip()}
-            if not k or not vals:
-              print(
-                  f"[WARNING] {names_path} (line {line_num}): missing key or value in '{s}'.",
-                  flush=True,
-              )
-              valid_rule = False
-              break
-            KEY_TAGS.add(k)
-            _NODE_POI_TAGS.add(k)
-            tag_conds.append((k, vals))
-          else:
-            print(
-                f"[WARNING] {names_path} (line {line_num}): invalid condition in '{s}'.",
-                flush=True,
-            )
-            valid_rule = False
-            break
-
-        if valid_rule and tag_conds:
-          tag_rules.append({
-              "tags": tag_conds,
-              "area": area_conds,
-              "scale": scale_conds,
-          })
+        parsed = _parse_tag_rule_expr(s[9:].strip(), line_num)
+        if parsed:
+          tag_rules.append(parsed)
         continue
 
-      if ":" in s:
-        prefix, val = s.split(":", 1)
-        p_low = prefix.strip().lower()
-        val_stripped = val.strip()
-        if len(val_stripped) >= 2 and val_stripped[0] == '"' and val_stripped[-1] == '"':
-          val_low = val_stripped[1:-1].lower()
-        else:
-          val_low = val_stripped.lower()
-        if p_low == "begins" and val_low:
-          text_rules.append(("b", val_low))
-          continue
-        if p_low == "equals" and val_low:
-          text_rules.append(("e", val_low))
-          continue
-        if p_low == "contains" and val_low:
-          text_rules.append(("i", val_low))
-          continue
+      clauses = [c.strip() for c in s.split(";") if c.strip()]
+      main_clause = clauses[0]
+      if ":" not in main_clause:
+        print(
+            f"[WARNING] {names_path} (line {line_num}): unrecognized rule '{s}'.",
+            flush=True,
+        )
+        continue
 
-      print(
-          f"[WARNING] {names_path} (line {line_num}): unrecognized rule '{s}'.",
-          flush=True,
-      )
+      prefix, val = main_clause.split(":", 1)
+      p_low = prefix.strip().lower()
+      val_low = _strip_quotes(val)
+      rule_code = {"begins": "b", "equals": "e", "contains": "i"}.get(p_low)
+      if not rule_code or not val_low:
+        print(
+            f"[WARNING] {names_path} (line {line_num}): unrecognized rule '{s}'.",
+            flush=True,
+        )
+        continue
+
+      except_texts = []
+      except_tags = []
+      valid_excepts = True
+      for extra in clauses[1:]:
+        if ":" not in extra:
+          print(
+              f"[WARNING] {names_path} (line {line_num}): invalid exception '{extra}' (expected 'except: ...').",
+              flush=True,
+          )
+          valid_excepts = False
+          break
+        epref, eval_raw = extra.split(":", 1)
+        if epref.strip().lower() != "except" or not eval_raw.strip():
+          print(
+              f"[WARNING] {names_path} (line {line_num}): unrecognized modifier '{extra}' (expected 'except: ...').",
+              flush=True,
+          )
+          valid_excepts = False
+          break
+        eval_stripped = eval_raw.strip()
+        if "=" in eval_stripped:
+          parsed_ex = _parse_tag_rule_expr(eval_stripped, line_num)
+          if parsed_ex is None:
+            valid_excepts = False
+            break
+          except_tags.append(parsed_ex)
+        else:
+          for item_s in eval_stripped.split(","):
+            t_ex = _strip_quotes(item_s)
+            if t_ex:
+              except_texts.append(t_ex)
+
+      if valid_excepts:
+        text_rules.append((rule_code, val_low, except_texts, except_tags))
 
   return text_rules, tag_rules
 
 
-def clean_name(raw_name, exclusion_rules):
-  if not raw_name:
-    return ""
-  name = str(raw_name).strip()
-  if not name:
-    return ""
-  name_low = name.lower()
-  for rule_type, text in exclusion_rules:
-    if rule_type == "b" and name_low.startswith(text):
-      return ""
-    if rule_type == "e" and name_low == text:
-      return ""
-    if rule_type == "i" and text in name_low:
-      return ""
-  return name
-
-
-def _filter_tag_name(raw_name, tags, excl_rules, tag_rules, geom=None, map_scale=25000):
-  name = clean_name(raw_name, excl_rules)
-  if not name or not tag_rules:
-    return name
-
+def _matches_tag_rule_list(rules, tags, geom=None, map_scale=25000):
+  if not rules:
+    return False
   is_polygon = geom is not None and geom.geom_type in ("Polygon", "MultiPolygon")
   poly_area = None
-
-  for rule in tag_rules:
+  for rule in rules:
     if rule["scale"]:
       if not all(_check_numeric_cond(map_scale, op, thr) for op, thr in rule["scale"]):
         continue
-
     tags_match = True
     for k, allowed_vals in rule["tags"]:
       tv = tags.get(k, "").strip().lower()
@@ -338,16 +348,59 @@ def _filter_tag_name(raw_name, tags, excl_rules, tag_rules, geom=None, map_scale
         break
     if not tags_match:
       continue
-
     if rule["area"] and is_polygon:
       if poly_area is None:
         poly_area = geom.area
       if not all(_check_numeric_cond(poly_area, op, thr) for op, thr in rule["area"]):
         continue
+    return True
+  return False
 
+
+def clean_name(raw_name, exclusion_rules, tags=None, geom=None, map_scale=25000):
+  if not raw_name:
+    return ""
+  name = str(raw_name).strip()
+  if not name:
+    return ""
+  name_low = name.lower()
+  for rule in exclusion_rules:
+    rule_type, text = rule[0], rule[1]
+    except_texts = rule[2] if len(rule) > 2 else ()
+    except_tags = rule[3] if len(rule) > 3 else ()
+
+    matched = (
+        (rule_type == "b" and name_low.startswith(text))
+        or (rule_type == "e" and name_low == text)
+        or (rule_type == "i" and text in name_low)
+    )
+    if not matched:
+      continue
+
+    if any(ex in name_low for ex in except_texts):
+      continue
+    if tags and except_tags and _matches_tag_rule_list(
+        except_tags, tags, geom=geom, map_scale=map_scale
+    ):
+      continue
+
+    return ""
+  return name
+
+
+def _filter_tag_name(raw_name, tags, excl_rules, tag_rules, geom=None, map_scale=25000):
+  name = clean_name(
+      raw_name, excl_rules, tags=tags, geom=geom, map_scale=map_scale
+  )
+  if not name or not tag_rules:
+    return name
+
+  if _matches_tag_rule_list(tag_rules, tags, geom=geom, map_scale=map_scale):
     return ""
 
   return name
+
+
 def _extract_tags(elem):
   tags = {}
   for t in elem.findall("tag"):
@@ -357,7 +410,7 @@ def _extract_tags(elem):
   return tags
 
 
-def _extract_relation_ways(rel_id, rel_map, visited=None):
+def _extract_relation_ways(rel_id, rel_map, visited=None, include_subareas=True):
   if visited is None:
     visited = set()
   if rel_id in visited:
@@ -369,9 +422,17 @@ def _extract_relation_ways(rel_id, rel_map, visited=None):
   result = []
   for mtype, mref, mrole in rel["members"]:
     if mtype == "way":
+      if not include_subareas and mrole not in ("", "outer"):
+        continue
       result.append((mrole, mref))
     elif mtype == "relation":
-      result.extend(_extract_relation_ways(mref, rel_map, visited))
+      if not include_subareas and mrole == "subarea":
+        continue
+      result.extend(
+          _extract_relation_ways(
+              mref, rel_map, visited, include_subareas=include_subareas
+          )
+      )
   return result
 
 
@@ -651,7 +712,12 @@ def load_osm_data(
         and not is_admin_border
         and tags.get("highway") is None
         and tags.get("waterway") in (None, "riverbank", "dock", "boatyard")
-        and tags.get("barrier") is None
+        and (
+            tags.get("barrier") is None
+            or tags.get("amenity") == "prison"
+            or tags.get("landuse") == "military"
+            or "military" in tags
+        )
     )
 
     if is_closed and has_area_tag:
@@ -703,7 +769,9 @@ def load_osm_data(
 
     if tags.get("boundary") == "administrative":
       if str(tags.get("admin_level", "")).strip() == "2":
-        way_members = _extract_relation_ways(rel_id, rel_map)
+        way_members = _extract_relation_ways(
+            rel_id, rel_map, include_subareas=False
+        )
         for _, wid in way_members:
           coords = ways_coords.get(wid)
           if not coords or len(coords) < 2:
