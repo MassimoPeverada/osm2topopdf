@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (es. v1.3.1 - lascia vuoto per sola build)'
+        description: 'Release tag (es. v1.3.4 - lascia vuoto per sola build)'
         required: false
         default: ''
 
@@ -40,8 +40,11 @@ jobs:
           }
           Copy-Item *.txt package\ -Exclude requirements.txt
           if (Test-Path LICENSE) { Copy-Item LICENSE package\ }
+          if (Test-Path README.md) { Copy-Item README.md package\ }
           Copy-Item lang_*.json package\
           if (Test-Path icons) { Copy-Item -Recurse icons package\ }
+          if (Test-Path doc) { Copy-Item -Recurse doc package\ }
+          if (Test-Path docs) { Copy-Item -Recurse docs package\ }
       - name: Generate third-party licenses
         shell: python
         run: |
@@ -79,11 +82,11 @@ jobs:
       - name: Create ZIP
         shell: pwsh
         run: |
-          Compress-Archive -Path package\* -DestinationPath osm2topopdf-windows-portable-${{ matrix.mode }}.zip -Force
+          Compress-Archive -Path package\* -DestinationPath osm2topopdf-windows-x64-portable-${{ matrix.mode }}.zip -Force
       - uses: actions/upload-artifact@v5
         with:
-          name: osm2topopdf-windows-portable-${{ matrix.mode }}
-          path: osm2topopdf-windows-portable-${{ matrix.mode }}.zip
+          name: osm2topopdf-windows-x64-portable-${{ matrix.mode }}
+          path: osm2topopdf-windows-x64-portable-${{ matrix.mode }}.zip
       - name: Attach ZIP to Release
         if: github.event_name == 'release' || github.event.inputs.tag != ''
         shell: pwsh
@@ -91,7 +94,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TARGET_TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
         run: |
-          gh release upload "$env:TARGET_TAG" osm2topopdf-windows-portable-${{ matrix.mode }}.zip --clobber
+          gh release upload "$env:TARGET_TAG" osm2topopdf-windows-x64-portable-${{ matrix.mode }}.zip --clobber
   build-linux:
     runs-on: ubuntu-latest
     strategy:
@@ -117,8 +120,11 @@ jobs:
           fi
           find . -maxdepth 1 -name "*.txt" ! -name "requirements.txt" -exec cp {} package/ \;
           if [ -f "LICENSE" ]; then cp LICENSE package/; fi
+          if [ -f "README.md" ]; then cp README.md package/; fi
           cp lang_*.json package/
           if [ -d "icons" ]; then cp -r icons package/; fi
+          if [ -d "doc" ]; then cp -r doc package/; fi
+          if [ -d "docs" ]; then cp -r docs package/; fi
       - name: Generate third-party licenses
         shell: python
         run: |
@@ -156,15 +162,15 @@ jobs:
       - name: Create ZIP
         run: |
           chmod +x package/osm2topopdf-${{ matrix.mode }}
-          cd package && zip -r ../osm2topopdf-linux-portable-${{ matrix.mode }}.zip .
+          cd package && zip -r ../osm2topopdf-linux-x86_64-portable-${{ matrix.mode }}.zip .
       - uses: actions/upload-artifact@v5
         with:
-          name: osm2topopdf-linux-portable-${{ matrix.mode }}
-          path: osm2topopdf-linux-portable-${{ matrix.mode }}.zip
+          name: osm2topopdf-linux-x86_64-portable-${{ matrix.mode }}
+          path: osm2topopdf-linux-x86_64-portable-${{ matrix.mode }}.zip
       - name: Attach ZIP to Release
         if: github.event_name == 'release' || github.event.inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET_TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
         run: |
-          gh release upload "$TARGET_TAG" osm2topopdf-linux-portable-${{ matrix.mode }}.zip --clobber
+          gh release upload "$TARGET_TAG" osm2topopdf-linux-x86_64-portable-${{ matrix.mode }}.zip --clobber
