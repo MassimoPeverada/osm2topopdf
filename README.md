@@ -414,7 +414,7 @@ Planned features and improvements for upcoming releases (v1.4.0+):
 - **Underground & Covered Railways (`topo_lines.py`, `osm_loader.py`)**:
   - Extended `SHOW_TUNNEL_RAILWAY = False` filtering to cover all non-`no` `tunnel=*` values as well as `covered=*` railway tracks (e.g., cut-and-cover urban rail tunnels) while keeping underground station/halt icons and labels visible.
 - **Road Intersections, Tracks, Bridges & Trunk Unification (`topo_lines.py`)**:
-  - Reordered road casing and fill `zorder` by color precedence (OCAD-style: black casings at `40.0`, white/yellow/pink fills at `46.0–49.0`) so side roads, service driveways, and tracks merge cleanly into intersections without black casing cuts.
+  - Reordered road casing and fill `zorder` by color precedence (black casings at `40.0`, white/yellow/pink fills at `46.0–49.0`) so side roads, service driveways, and tracks merge cleanly into intersections without black casing cuts.
   - Added dedicated elevated rendering (`zorder = 54.x`) for bridges (`bridge != no`) with geometry-aware approach extension (`_extend_bridge_along_roads`, `BRIDGE_EXTEND_MM = 0.3`), ensuring crisp overpass casings above underlying roads while following curved approaches cleanly.
   - Elevated `route=hiking` (`zorder = 55.0`) and `route=bicycle` / `mtb` (`zorder = 55.1`) overlays so marked routes remain visible across elevated bridges.
   - Unified `highway=trunk` and `highway=trunk_link` into the primary yellow road style (`primary_roads`) for cleaner topographic hierarchy.
