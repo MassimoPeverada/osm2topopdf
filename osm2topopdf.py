@@ -59,7 +59,7 @@ def _setup_colored_console():
 
 _setup_colored_console()
 
-VERSION = "1.3.5"
+VERSION = "1.3.5a"
 print(f"Starting osm2topopdf v{VERSION} cartographic engine...", flush=True)
 import argparse
 import configparser
