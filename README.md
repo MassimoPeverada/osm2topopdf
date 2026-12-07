@@ -393,7 +393,7 @@ Save the downloaded `.osm.pbf` file locally and pass it via `-inosm <file.osm.pb
 
 ## Roadmap
 
-Planned features and improvements for upcoming releases (v1.3.0+):
+Planned features and improvements for upcoming releases (v1.4.0+):
 
 - **Additional Language Packs:** Community translations (e.g., Portuguese, Dutch, Polish) via `lang_<code>.json` files.
 
