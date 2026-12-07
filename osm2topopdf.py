@@ -1593,11 +1593,11 @@ def main():
         ax=ax_m,
         color=trk_v["hex"],
         linewidth=2.1,
-        linestyle=(0, (1.2, 2.2)),
+        linestyle=(0, (0.45, 1.45)),
         alpha=0.92,
         zorder=99.2,
-        capstyle="butt",
-        joinstyle="miter",
+        capstyle="round",
+        joinstyle="round",
     )
 
   for idx_m, trk_m in enumerate(main_tracks):

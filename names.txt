@@ -4,7 +4,7 @@
 ' ==============================================================================
 
 ' --- Shops & retail (all shops) ---
-@exclude: shop=*
+@exclude: shop=*; except: shop=bicycle
 
 ' --- Food, drinks, public services & amenities ---
 @exclude: amenity=arts_centre, bank, bar, biergarten, bureau_de_change, cafe, college, community_centre, drinking_water, fast_food, food_court, fuel, ice_cream, kindergarten, library, nightclub, police, post_office, pub, restaurant, school, social_facility
@@ -27,7 +27,7 @@
 @exclude: tourism=apartment, bed_and_breakfast, guest_house, hostel, hotel, motel
 
 ' --- Generic buildings under 300 m2 (keeps churches, huts, castles, etc.) ---
-@exclude: building=yes; area<300
+@exclude: building=yes; area<300; except: railway=station,halt
 
 ' ==============================================================================
 ' TEXT-BASED EXCLUSIONS (begins:, equals:, contains:)

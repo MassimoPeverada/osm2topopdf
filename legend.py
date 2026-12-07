@@ -626,7 +626,7 @@ def draw_legend(
               z,
               color=trk["hex"],
               lw=2.1,
-              ls=(0, (1.6, 2.6)),
+              ls=(0, (1.6, 1.3)),
               label=_trunc_track_label(trk["name"], ncol),
           )
       )
@@ -644,7 +644,7 @@ def draw_legend(
             z,
             color="#d90429",
             lw=2.1,
-            ls=(0, (1.6, 2.6)),
+            ls=(0, (1.6, 1.3)),
             label=strings.get("legend_variant"),
         )
     )
