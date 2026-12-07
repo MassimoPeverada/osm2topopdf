@@ -194,7 +194,7 @@ Running `python osm2topopdf.py` with no arguments prints the full help message a
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `-exclude <file>` | `names.txt` | Optional text file to hide unwanted labels via text rules (`begins: text`, `equals: text`, `contains: text`, with optional `; except: ...` text or tag exceptions) or OSM tag/area rules (`@exclude: key=val1,val2` with optional area/scale filter). |
+| `-exclude <file>` | `names.txt` | Optional text file to hide unwanted labels via text rules (`begins: text`, `equals: text`, `contains: text`) or OSM tag/area rules (`@exclude: key=val1,val2` with optional area/scale filter), both supporting per-rule `; except: ...` text or tag exceptions. |
 | `-labels <file>` | `labels.txt` | Optional file for custom label coordinates, offsets, or priority overrides. |
 | `-filters <file>` | `osmfilters.txt` | Optional file to completely hide OSM features (node icons, ways, or polygons) matching tag, area, and scale rules (`key1=val1,val2; key2=val3; area < 1000; scale > 25000`), while keeping structural nodes intact. |
 | `-custom <file>` | `custom.txt` | Optional file with custom `[NODE]` (max 100), `[LINE]` (max 50), and `[AREA]` (max 25) cartographic styling rules and automatic legend entries. |
@@ -398,6 +398,24 @@ Planned features and improvements for upcoming releases (v1.3.0+):
 - **Additional Language Packs:** Community translations (e.g., Portuguese, Dutch, Polish) via `lang_<code>.json` files.
 
 ## Changelog
+
+### v1.3.5 (2026-12-07)
+- **Label Priority Rebalancing (`topo_classifier.py`, `topo_labels_config.py`)**:
+  - Lowered generic named building label priority (`building_stadium`) from `167` to `80` so routine building names no longer override peaks, alpine huts, stations, hospitals, or custom area labels.
+  - Raised stadium priority (`leisure_stadium`) to `110` and added explicit `building=stadium` classification under `leisure_stadium`.
+- **Exclusion Rules (`osm_loader.py`)**:
+  - Extended per-rule `; except:` modifier support to `@exclude:` tag rules in `names.txt`, allowing tag or substring exceptions on broad tag exclusions (e.g., `@exclude: shop=*; except: shop=bicycle`).
+- **Utility (`utility/slim_osm.py`)**:
+  - Added a real byte-offset progress bar (`osmium.FileProcessor.offset()`), formatted elapsed time, and clean `Ctrl+C` partial output cleanup.
+- **Underground & Covered Railways (`topo_lines.py`, `osm_loader.py`)**:
+  - Extended `SHOW_TUNNEL_RAILWAY = False` filtering to cover all non-`no` `tunnel=*` values as well as `covered=*` railway tracks (e.g., cut-and-cover urban rail tunnels) while keeping underground station/halt icons and labels visible.
+- **Road Intersections, Tracks, Bridges & Trunk Unification (`topo_lines.py`)**:
+  - Reordered road casing and fill `zorder` by color precedence (OCAD-style: black casings at `40.0`, white/yellow/pink fills at `46.0–49.0`) so side roads, service driveways, and tracks merge cleanly into intersections without black casing cuts.
+  - Added dedicated elevated rendering (`zorder = 54.x`) for bridges (`bridge != no`) with geometry-aware approach extension (`_extend_bridge_along_roads`, `BRIDGE_EXTEND_MM = 0.3`), ensuring crisp overpass casings above underlying roads while following curved approaches cleanly.
+  - Elevated `route=hiking` (`zorder = 55.0`) and `route=bicycle` / `mtb` (`zorder = 55.1`) overlays so marked routes remain visible across elevated bridges.
+  - Unified `highway=trunk` and `highway=trunk_link` into the primary yellow road style (`primary_roads`) for cleaner topographic hierarchy.
+- **Italian Custom Rules Translation (`custom_it.txt`)**:
+  - Added the official Italian translation of custom cartographic rules (`custom_it.txt`) loaded automatically when running with `-lang it`.
 
 ### v1.3.4 (2026-12-06)
 

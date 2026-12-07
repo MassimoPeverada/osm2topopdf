@@ -1,5 +1,6 @@
 import gc
 import os
+import re
 import xml.etree.ElementTree as ET
 import geopandas as gpd
 import numpy as np
@@ -32,6 +33,7 @@ KEY_TAGS = {
     "ford",
     "bridge",
     "tunnel",
+    "covered",
     "tracktype",
     "aerialway",
     "landuse",
@@ -48,7 +50,7 @@ KEY_TAGS = {
     "contour_ext",
 }
 
-_NODE_POI_TAGS = KEY_TAGS - {"ref", "type", "bridge", "tunnel", "tracktype"}
+_NODE_POI_TAGS = KEY_TAGS - {"ref", "type", "bridge", "tunnel", "covered", "tracktype"}
 _NON_POI_HIGHWAY_VALS = {
     "street_lamp",
     "traffic_signals",
@@ -268,8 +270,36 @@ def load_exclusion_rules(names_path="names.txt"):
               flush=True,
           )
           continue
-        parsed = _parse_tag_rule_expr(s[9:].strip(), line_num)
-        if parsed:
+        ex_chunks = re.split(r";\s*except\s*:", s[9:].strip(), flags=re.IGNORECASE)
+        parsed = _parse_tag_rule_expr(ex_chunks[0].strip(), line_num)
+        if not parsed:
+          continue
+        except_texts = []
+        except_tags = []
+        valid_excepts = True
+        for ex_body in ex_chunks[1:]:
+          ex_body = ex_body.strip()
+          if not ex_body:
+            print(
+                f"[WARNING] {names_path} (line {line_num}): empty 'except:' clause in '{s}'.",
+                flush=True,
+            )
+            valid_excepts = False
+            break
+          if "=" in ex_body:
+            parsed_ex = _parse_tag_rule_expr(ex_body, line_num)
+            if parsed_ex is None:
+              valid_excepts = False
+              break
+            except_tags.append(parsed_ex)
+          else:
+            for item_s in ex_body.split(","):
+              t_ex = _strip_quotes(item_s)
+              if t_ex:
+                except_texts.append(t_ex)
+        if valid_excepts:
+          parsed["except_texts"] = except_texts
+          parsed["except_tags"] = except_tags
           tag_rules.append(parsed)
         continue
 
@@ -331,11 +361,12 @@ def load_exclusion_rules(names_path="names.txt"):
   return text_rules, tag_rules
 
 
-def _matches_tag_rule_list(rules, tags, geom=None, map_scale=25000):
+def _matches_tag_rule_list(rules, tags, geom=None, map_scale=25000, raw_name=""):
   if not rules:
     return False
   is_polygon = geom is not None and geom.geom_type in ("Polygon", "MultiPolygon")
   poly_area = None
+  name_low = str(raw_name).strip().lower() if raw_name else ""
   for rule in rules:
     if rule["scale"]:
       if not all(_check_numeric_cond(map_scale, op, thr) for op, thr in rule["scale"]):
@@ -353,6 +384,14 @@ def _matches_tag_rule_list(rules, tags, geom=None, map_scale=25000):
         poly_area = geom.area
       if not all(_check_numeric_cond(poly_area, op, thr) for op, thr in rule["area"]):
         continue
+    ex_texts = rule.get("except_texts")
+    if ex_texts and name_low and any(ex in name_low for ex in ex_texts):
+      continue
+    ex_tags = rule.get("except_tags")
+    if ex_tags and _matches_tag_rule_list(
+        ex_tags, tags, geom=geom, map_scale=map_scale, raw_name=raw_name
+    ):
+      continue
     return True
   return False
 
@@ -395,7 +434,7 @@ def _filter_tag_name(raw_name, tags, excl_rules, tag_rules, geom=None, map_scale
   if not name or not tag_rules:
     return name
 
-  if _matches_tag_rule_list(tag_rules, tags, geom=geom, map_scale=map_scale):
+  if _matches_tag_rule_list(tag_rules, tags, geom=geom, map_scale=map_scale, raw_name=name):
     return ""
 
   return name

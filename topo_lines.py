@@ -7,6 +7,11 @@ import pandas as pd
 from shapely.geometry import LineString, MultiLineString
 from shapely.ops import linemerge
 
+# Set to True to render underground/tunnel railway tracks (dashed grey/white); False hides them by default
+SHOW_TUNNEL_RAILWAY = False
+
+# Extra bridge length in mm on paper (0.0 = exact OSM bridge nodes; try 0.25 - 0.50)
+BRIDGE_EXTEND_MM = 0.3
 
 def _col(df, name):
   return df[name] if name in df.columns else pd.Series(None, index=df.index)
@@ -24,7 +29,8 @@ CRT_ROAD_STYLES = [
         0.55,
         (0, (2.5, 2.5)),
         1.0,
-        35,
+        35.0,
+        35.1,
     ),
     (
         "cycleways",
@@ -35,7 +41,8 @@ CRT_ROAD_STYLES = [
         0.85,
         (0, (2.5, 2.1)),
         1.0,
-        36,
+        36.0,
+        36.1,
     ),
     (
         "service_roads",
@@ -46,7 +53,8 @@ CRT_ROAD_STYLES = [
         0.65,
         "-",
         1.0,
-        39.5,
+        40.0,
+        46.0,
     ),
     (
         "minor_roads",
@@ -62,7 +70,8 @@ CRT_ROAD_STYLES = [
         1.0,
         "-",
         1.0,
-        40,
+        40.0,
+        46.0,
     ),
     (
         "tertiary_roads",
@@ -73,7 +82,8 @@ CRT_ROAD_STYLES = [
         1.4,
         "-",
         1.0,
-        42,
+        40.0,
+        46.0,
     ),
     (
         "secondary_roads",
@@ -84,29 +94,25 @@ CRT_ROAD_STYLES = [
         1.7,
         "-",
         1.0,
-        44,
+        40.0,
+        47.0,
     ),
     (
         "primary_roads",
-        lambda df: _col(df, "highway").isin(["primary", "primary_link"]),
+        lambda df: _col(df, "highway").isin([
+            "primary",
+            "primary_link",
+            "trunk",
+            "trunk_link",
+        ]),
         "#000000",
         2.5,
         "#fff65c",
         1.9,
         "-",
         1.0,
-        46,
-    ),
-    (
-        "trunk_roads",
-        lambda df: _col(df, "highway").isin(["trunk", "trunk_link"]),
-        "#000000",
-        2.8,
-        "#f7bc86",
-        2.1,
-        "-",
-        1.0,
-        48,
+        40.0,
+        47.0,
     ),
     (
         "motorways",
@@ -117,10 +123,10 @@ CRT_ROAD_STYLES = [
         2.3,
         "-",
         1.0,
-        50,
+        40.0,
+        49.0,
     ),
 ]
-
 
 def _generate_parallels(gdf, distance_m):
   geoms_left = []
@@ -146,6 +152,35 @@ def _generate_parallels(gdf, distance_m):
   )
   return gs_left, gs_right
 
+def _extend_bridge_along_roads(brdg_geom, norm_geom, ext_m):
+  if (
+      ext_m <= 0.0
+      or brdg_geom is None
+      or brdg_geom.is_empty
+      or norm_geom is None
+      or norm_geom.is_empty
+  ):
+    return brdg_geom
+  merged = linemerge(brdg_geom)
+  parts = (
+      list(merged.geoms)
+      if isinstance(merged, MultiLineString)
+      else ([merged] if isinstance(merged, LineString) else [])
+  )
+  end_buffers = []
+  for ls in parts:
+    coords = list(ls.coords)
+    if len(coords) >= 2:
+      end_buffers.append(LineString([coords[0], coords[0]]).buffer(ext_m))
+      end_buffers.append(LineString([coords[-1], coords[-1]]).buffer(ext_m))
+  if not end_buffers:
+    return brdg_geom
+  from shapely.ops import unary_union
+  stubs = norm_geom.intersection(unary_union(end_buffers))
+  if stubs.is_empty:
+    return brdg_geom
+  return unary_union([brdg_geom, stubs])
+
 
 def _draw_topo_tracks(ax, lines, is_tunnel, scale=25000, symscale=1.0):
   # Half-offset of 0.20 mm on paper -> total track width 0.40 mm (as in TOPO)
@@ -158,7 +193,7 @@ def _draw_topo_tracks(ax, lines, is_tunnel, scale=25000, symscale=1.0):
   rough_tunn = lines[is_rough & is_tunnel]
   if not rough_surf.empty:
     rough_surf.plot(
-        ax=ax, color="#ffffff", linewidth=0.65 * symscale, zorder=37.0
+        ax=ax, color="#ffffff", linewidth=0.65 * symscale, zorder=46.0
     )
     gs_left, gs_right = _generate_parallels(rough_surf, offset_m)
     if not gs_left.empty:
@@ -167,7 +202,7 @@ def _draw_topo_tracks(ax, lines, is_tunnel, scale=25000, symscale=1.0):
           color="#000000",
           linewidth=0.40 * symscale,
           linestyle=(0, (2.6, 1.8)),
-          zorder=37.1,
+          zorder=40.0,
       )
     if not gs_right.empty:
       gs_right.plot(
@@ -175,7 +210,7 @@ def _draw_topo_tracks(ax, lines, is_tunnel, scale=25000, symscale=1.0):
           color="#000000",
           linewidth=0.40 * symscale,
           linestyle=(0, (2.6, 1.8)),
-          zorder=37.1,
+          zorder=40.0,
       )
   if not rough_tunn.empty:
     rough_tunn.plot(
@@ -191,7 +226,7 @@ def _draw_topo_tracks(ax, lines, is_tunnel, scale=25000, symscale=1.0):
   norm_tunn = lines[is_norm & is_tunnel]
   if not norm_surf.empty:
     norm_surf.plot(
-        ax=ax, color="#ffffff", linewidth=0.65 * symscale, zorder=38.0
+        ax=ax, color="#ffffff", linewidth=0.65 * symscale, zorder=46.0
     )
     gs_left, gs_right = _generate_parallels(norm_surf, offset_m)
     if not gs_left.empty:
@@ -200,7 +235,7 @@ def _draw_topo_tracks(ax, lines, is_tunnel, scale=25000, symscale=1.0):
           color="#000000",
           linewidth=0.40 * symscale,
           linestyle="-",
-          zorder=38.1,
+          zorder=40.0,
       )
     if not gs_right.empty:
       gs_right.plot(
@@ -208,7 +243,7 @@ def _draw_topo_tracks(ax, lines, is_tunnel, scale=25000, symscale=1.0):
           color="#000000",
           linewidth=0.40 * symscale,
           linestyle=(0, (2.8, 1.8)),
-          zorder=38.1,
+          zorder=40.0,
       )
   if not norm_tunn.empty:
     norm_tunn.plot(
@@ -506,7 +541,7 @@ def draw_lines_and_contours(
         alpha=0.38,
         capstyle="butt",
         joinstyle="round",
-        zorder=51,
+        zorder=55,
     )
 
   route_b = lines[_col(lines, "route").isin(["bicycle", "mtb"])]
@@ -519,10 +554,12 @@ def draw_lines_and_contours(
         alpha=0.38,
         capstyle="butt",
         joinstyle="round",
-        zorder=51.1,
+        zorder=55.1,
     )
 
   is_tunnel = _col(lines, "tunnel").isin(["yes", "building_passage"])
+  b_val = _col(lines, "bridge").fillna("").astype(str).str.strip().str.lower()
+  is_bridge = (b_val != "") & (b_val != "no")
   _draw_topo_tracks(ax, lines, is_tunnel, scale=scale, symscale=symscale)
 
   for (
@@ -534,10 +571,12 @@ def draw_lines_and_contours(
       lw_f,
       ls,
       alpha,
-      zord,
+      zord_b,
+      zord_f,
   ) in CRT_ROAD_STYLES:
     mask = filter_fn(lines)
-    norm = lines[mask & (~is_tunnel)]
+    norm = lines[mask & (~is_tunnel) & (~is_bridge)]
+    brdg = lines[mask & (~is_tunnel) & is_bridge]
     tunn = lines[mask & is_tunnel]
 
     if not norm.empty:
@@ -549,7 +588,7 @@ def draw_lines_and_contours(
             linewidth=lw_b * symscale,
             capstyle="round",
             joinstyle="round",
-            zorder=zord,
+            zorder=zord_b,
         )
         norm_u.plot(
             ax=ax,
@@ -559,7 +598,7 @@ def draw_lines_and_contours(
             alpha=alpha,
             capstyle="round",
             joinstyle="round",
-            zorder=zord + 0.1,
+            zorder=zord_f,
         )
       else:
         norm.plot(
@@ -568,8 +607,48 @@ def draw_lines_and_contours(
             linewidth=lw_f * symscale,
             linestyle=ls,
             alpha=alpha,
-            zorder=zord + 0.1,
+            zorder=zord_f,
         )
+
+    if not brdg.empty:
+      z_brdg_b = 54.0
+      z_brdg_f = 54.0 + (zord_f - 45.0) * 0.1
+      if col_b != "none":
+        ext_m = (BRIDGE_EXTEND_MM * symscale * float(scale)) / 1000.0
+        norm_geom = norm.geometry.unary_union if not norm.empty else None
+        brdg_geom = _extend_bridge_along_roads(
+            brdg.geometry.unary_union, norm_geom, ext_m
+        )
+        brdg_u = gpd.GeoSeries([brdg_geom], crs=brdg.crs)
+        brdg_u.plot(
+            ax=ax,
+            color=col_b,
+            linewidth=lw_b * symscale,
+            capstyle="butt",
+            joinstyle="round",
+            zorder=z_brdg_b,
+        )
+        brdg_u.plot(
+            ax=ax,
+            color=col_f,
+            linewidth=lw_f * symscale,
+            linestyle=ls,
+            alpha=alpha,
+            capstyle="projecting",
+            joinstyle="round",
+            zorder=z_brdg_f,
+        )
+      else:
+        brdg.plot(
+            ax=ax,
+            color=col_f,
+            linewidth=lw_f * symscale,
+            linestyle=ls,
+            alpha=alpha,
+            capstyle="butt",
+            zorder=z_brdg_f,
+        )
+
     if not tunn.empty:
       tunn.plot(
           ax=ax,
@@ -577,14 +656,18 @@ def draw_lines_and_contours(
           linewidth=max(lw_f, 1.0) * symscale,
           linestyle="--",
           alpha=0.75,
-          zorder=zord,
+          zorder=zord_b,
       )
 
   railways = lines[
       _col(lines, "railway").isin(["rail", "narrow_gauge", "light_rail"])
   ]
   if not railways.empty:
-    rail_tunnel = _col(railways, "tunnel").isin(["yes", "building_passage"])
+    t_val = _col(railways, "tunnel").fillna("").astype(str).str.strip().str.lower()
+    c_val = _col(railways, "covered").fillna("").astype(str).str.strip().str.lower()
+    rail_tunnel = ((t_val != "") & (t_val != "no")) | (
+        (c_val != "") & (c_val != "no")
+    )
     rail_norm = railways[~rail_tunnel]
     rail_tunn = railways[rail_tunnel]
 
@@ -605,7 +688,7 @@ def draw_lines_and_contours(
           zorder=52.1,
       )
 
-    if not rail_tunn.empty:
+    if SHOW_TUNNEL_RAILWAY and not rail_tunn.empty:
       rail_tunn.plot(
           ax=ax,
           color="#666666",

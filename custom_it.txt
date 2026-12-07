@@ -1,0 +1,139 @@
+# ==============================================================================
+# osm2topopdf v1.3.5 - Regole Cartografiche Personalizzate Ufficiali (Italiano)
+# Sezioni supportate: [NODE], [LINE], [AREA]
+# Filtri in 'match': key=val1,val2 ; area<N / area>N (m²) ; scale<N / scale>N
+# Nota: ';' funge da AND logico, ',' funge da OR logico.
+# ==============================================================================
+
+# Carceri / Complessi Penitenziari (Riempimento grigio chiaro neutro con tratteggio diagonale fine a 45°)
+#[AREA]
+#match = amenity=prison
+#color = #e6e6e6
+#alpha = 0.90
+#border_color = #2b2d42
+#border_width = 0.25
+#border_dash = solid
+#zorder = 14
+#font = Text4
+#priority = 115
+#label = yes
+#hatch = /
+#hatch_color = #777777
+#hatch_spacing = 1.60
+#hatch_alpha = 0.85
+#legend = Carcere / Penitenziario
+
+# ------------------------------------------------------------------------------
+# AREE [AREA]
+# ------------------------------------------------------------------------------
+
+# Vigneti (Tratteggio verticale topografico verde oliva, calibrato per 1:5k-1:25k)
+#[AREA]
+#match = landuse=vineyard
+#color = #edf6db
+#alpha = 0.85
+#border_color = #85a64b
+#border_width = 0.35
+#border_dash = solid
+#zorder = 13
+#font = Text4G
+#priority = 92
+#label = yes
+#hatch = |
+#hatch_color = #6b8e35
+#hatch_spacing = 0.85
+#hatch_size = 3.2
+#hatch_alpha = 0.85
+#legend = Vigneto
+
+# Frutteti e Uliveti (Riempimento puntinato / simbolo gradi su verde chiaro caldo)
+#[AREA]
+#match = landuse=orchard
+#color = #e6f4d7
+#alpha = 0.85
+#border_color = #7ca345
+#border_width = 0.35
+#border_dash = solid
+#zorder = 13
+#font = Text4G
+#priority = 92
+#label = yes
+#hatch = °
+#hatch_color = #5b8229
+#hatch_spacing = 0.90
+#hatch_size = 3.6
+#hatch_alpha = 0.85
+#legend = Frutteto / Uliveto
+
+# ------------------------------------------------------------------------------
+# LINEE [LINE]
+# ------------------------------------------------------------------------------
+
+# Elettrodotti ad Alta Tensione (Visibili alle scale dettagliate e medie)
+#[LINE]
+#match = power=line, power=minor_line, power=cable; scale<=50000
+#color = #4a4e69
+#width = 0.75
+#dash = dashdot
+#alpha = 0.85
+#zorder = 48
+#font = Text4
+#priority = 25
+#label = no
+#legend = Elettrodotto alta tensione
+
+# Vie Ferrate / Percorsi Attrezzati in Montagna
+#[LINE]
+#match = highway=via_ferrata
+#color = #d90429
+#width = 1.35
+#border_color = #ffffff
+#border_width = 2.1
+#dash = dashed
+#alpha = 1.0
+#zorder = 51
+#font = Text4G
+#priority = 15
+#label = yes
+#legend = Via ferrata
+
+# ------------------------------------------------------------------------------
+# PUNTI DI INTERESSE [NODE]
+# ------------------------------------------------------------------------------
+
+# Negozi di Biciclette (Simbolo composto: quadrato arancione acceso + bicicletta SVG nera)
+#[NODE]
+#match = shop=bicycle
+#bg_marker = square
+#bg_color = #ff7b00
+#color = #000000
+#loadsvg = bicycle.txt
+#size = 44
+#font = Text4
+#priority = 94
+#label = yes
+#legend = Negozio bici
+
+# Noleggio Biciclette e Stazioni di Riparazione (Simbolo composto: quadrato giallo + bicicletta SVG nera)
+#[NODE]
+#match = amenity=bicycle_rental,bicycle_repair_station
+#bg_marker = square
+#bg_color = #ffd600
+#color = #000000
+#loadsvg = bicycle.txt
+#size = 44
+#font = Text4
+#priority = 94
+#label = yes
+#legend = Noleggio / riparazione bici
+
+# Alberghi / Hotel (Icona rifugio/struttura rossa)
+#[NODE]
+#match = tourism=hotel
+#marker = alpine_hut
+#color = #bf0000
+#size = 26
+#font = Text4
+#priority = 94
+#label = yes
+#legend = Albergo / Hotel

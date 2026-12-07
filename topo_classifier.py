@@ -232,6 +232,8 @@ def classify_feature(row, is_node=False):
     if _val(row, "station") == "subway":
       return None, "", ""
     return ("railway_halt" if rw_poly == "halt" else "railway_station"), name, ""
+  if bld == "stadium" and name:
+    return "leisure_stadium", name, ""
   if bld and bld != "no" and name:
     return "building_stadium", name, ""
 
