@@ -399,9 +399,11 @@ Planned features and improvements for upcoming releases (v1.4.0+):
 
 ## Changelog
 
-### v1.3.5a (2026-12-07, only in Python code - no release yet)
+### v1.3.5a (2026-12-08)
 - **Tighter & Rounded GPX Variant Dashes (`osm2topopdf.py`, `legend.py`)**: Adjusted `-trackvar` dash spacing (`(0, (0.45, 1.45))` with `capstyle="round"` / `joinstyle="round"` on the map and `(0, (1.6, 1.3))` in the legend) for cleaner rendering on sharp turns and dense urban routes.
 - **Default Name Exclusions (`names.txt`)**: Updated `@exclude: building=yes; area<300` with `; except: railway=station,halt` and `@exclude: shop=*` with `; except: shop=bicycle` so small station buildings and bicycle shops retain their labels.
+- **Added** native portable build for Raspberry Pi 5 / Debian Bookworm ARM64 (`osm2topopdf-rpi5-bookworm-arm64-portable.zip`).
+- **Removed** `onefile` portable packages to simplify releases and ensure faster startup times (`onedir` builds only).
 
 ### v1.3.5 (2026-12-07)
 - **Label Priority Rebalancing (`topo_classifier.py`, `topo_labels_config.py`)**:
