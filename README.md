@@ -44,19 +44,20 @@ You can run **osm2topopdf** either by downloading the **precompiled portable exe
 
 ### Option 1: Precompiled Portable Executables (Windows & Linux – No Python required)
 
-Download the latest archive for your operating system from the [**Releases**](https://github.com/MassimoPeverada/osm2topopdf/releases/latest) page and extract it to a local folder (e.g., `C:\osm2topopdf` on Windows or `~/osm2topopdf` on Linux):
+Download the latest archive for your platform from the [**Releases**](https://github.com/MassimoPeverada/osm2topopdf/releases/latest) page and extract it to a local folder (e.g., `C:\osm2topopdf` on Windows or `~/osm2topopdf` on Linux):
 
-* **Windows:**
-  * **`osm2topopdf-onedir`** *(Recommended)*: Starts instantaneously; keep `osm2topopdf-onedir.exe` together with its `_internal` folder and configuration `.txt` files.
-  * **`osm2topopdf-onefile`**: Single standalone `.exe` file (takes a few seconds to unpack on each launch).
+* **Windows (x64):**
+  * Download `osm2topopdf-windows-x64-portable-onedir.zip` and extract it (keep `osm2topopdf-onedir.exe` together with its `_internal` folder and configuration `.txt` files).
   * Open Command Prompt inside the extracted folder and run:
     ```cmd
     osm2topopdf-onedir.exe -track your_track.gpx -outpdf map.pdf
     ```
 
-* **Linux (x86_64):**
-  * **`osm2topopdf-onedir`** *(Recommended)*: Extract the archive and open a terminal inside the extracted folder.
-  * If downloaded via browser, grant execute permission once:
+* **Linux (x86_64) & ARM64 / Raspberry Pi 5 (Bookworm 64-bit):**
+  * **Linux PC (x86_64):** `osm2topopdf-linux-x86_64-portable-onedir.zip`
+  * **Linux ARM64 (Ubuntu 24.04+ / generic aarch64):** `osm2topopdf-linux-arm64-portable-onedir.zip`
+  * **Raspberry Pi 5 / Raspberry Pi OS Bookworm (64-bit):** `osm2topopdf-rpi5-bookworm-arm64-portable.zip`
+  * Extract the archive, open a terminal inside the extracted folder, and grant execute permission if needed:
     ```bash
     chmod +x osm2topopdf-onedir
     ```
