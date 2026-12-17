@@ -106,6 +106,10 @@ Requires **Python 3.10 or higher** (tested on Python 3.12 / 3.13).
    ```bash
    pip install -r requirements.txt
    ```
+> [!TIP]
+> **Running directly without activating `venv`:** You can also invoke the virtual environment's Python interpreter directly without running `activate`—ideal for `.bat` scripts, shell aliases, or desktop shortcuts:
+> * **Windows:** `<venv_dir>\Scripts\python osm2topopdf.py ...` (e.g., `venv\Scripts\python osm2topopdf.py ...`)
+> * **Linux / macOS:** `<venv_dir>/bin/python osm2topopdf.py ...` (e.g., `venv/bin/python osm2topopdf.py ...`)
 
 ---
 
