@@ -152,6 +152,13 @@ def _generate_parallels(gdf, distance_m):
   )
   return gs_left, gs_right
 
+def _safe_linemerge(geom):
+  if geom is None or geom.is_empty:
+    return geom
+  if isinstance(geom, LineString):
+    return geom
+  return linemerge(geom)
+
 def _extend_bridge_along_roads(brdg_geom, norm_geom, ext_m):
   if (
       ext_m <= 0.0
@@ -161,7 +168,7 @@ def _extend_bridge_along_roads(brdg_geom, norm_geom, ext_m):
       or norm_geom.is_empty
   ):
     return brdg_geom
-  merged = linemerge(brdg_geom)
+  merged = _safe_linemerge(brdg_geom)
   parts = (
       list(merged.geoms)
       if isinstance(merged, MultiLineString)
@@ -182,36 +189,107 @@ def _extend_bridge_along_roads(brdg_geom, norm_geom, ext_m):
   return unary_union([brdg_geom, stubs])
 
 
-def _draw_topo_tracks(ax, lines, is_tunnel, scale=25000, symscale=1.0):
+def _clip_track_bridges_at_junctions(brdg_gdf, road_polys_with_nodes):
+  if brdg_gdf.empty or not road_polys_with_nodes:
+    return brdg_gdf.geometry
+  from shapely.ops import unary_union
+  result_geoms = list()
+  for geom in brdg_gdf.geometry:
+    if geom is None or geom.is_empty:
+      continue
+    parts = (
+        list(geom.geoms)
+        if isinstance(geom, MultiLineString)
+        else ([geom] if isinstance(geom, LineString) else list())
+    )
+    for ls in parts:
+      coords = list(ls.coords)
+      if len(coords) < 2:
+        continue
+      end_keys = {
+          (round(coords[0][0], 2), round(coords[0][1], 2)),
+          (round(coords[-1][0], 2), round(coords[-1][1], 2)),
+      }
+      cutters = [
+          poly for poly, nodes in road_polys_with_nodes if not end_keys.isdisjoint(nodes)
+      ]
+      if cutters:
+        diff = ls.difference(unary_union(cutters))
+        if not diff.is_empty:
+          result_geoms.append(diff)
+      else:
+        result_geoms.append(ls)
+  return gpd.GeoSeries(result_geoms, crs=brdg_gdf.crs)
+
+
+def _draw_topo_tracks(ax, lines, is_tunnel, is_bridge, scale=25000, symscale=1.0):
   # Half-offset of 0.20 mm on paper -> total track width 0.40 mm (as in TOPO)
-  offset_m = (0.20 * symscale * float(scale)) / 1000.0
+  mm_to_m = (symscale * float(scale)) / 1000.0
+  offset_m = 0.20 * mm_to_m
   is_track = _col(lines, "highway") == "track"
   is_rough = is_track & _col(lines, "tracktype").isin(["grade4", "grade5"])
   is_norm = is_track & (~_col(lines, "tracktype").isin(["grade4", "grade5"]))
 
-  rough_surf = lines[is_rough & (~is_tunnel)]
-  rough_tunn = lines[is_rough & is_tunnel]
-  if not rough_surf.empty:
-    rough_surf.plot(
-        ax=ax, color="#ffffff", linewidth=0.65 * symscale, zorder=46.0
+  road_polys_with_nodes = list()
+  for _, filter_fn, col_b, lw_b, _, _, _, _, _, _ in CRT_ROAD_STYLES:
+    if col_b == "none":
+      continue
+    r_surf = lines[filter_fn(lines) & (~is_tunnel) & (~is_bridge)]
+    if r_surf.empty:
+      continue
+    half_w = max(0.05, (lw_b * 0.5 - 0.08) * mm_to_m)
+    for geom in r_surf.geometry:
+      if geom is None or geom.is_empty:
+        continue
+      parts = (
+          list(geom.geoms)
+          if isinstance(geom, MultiLineString)
+          else ([geom] if isinstance(geom, LineString) else list())
+      )
+      for ls in parts:
+        coords = list(ls.coords)
+        if len(coords) >= 2:
+          ep_set = {
+              (round(coords[0][0], 2), round(coords[0][1], 2)),
+              (round(coords[-1][0], 2), round(coords[-1][1], 2)),
+          }
+          road_polys_with_nodes.append((ls.buffer(half_w, cap_style=1), ep_set))
+
+  def _plot_track_group(gdf_sub, rough_flag, z_par, z_fill):
+    if gdf_sub.empty:
+      return
+    gdf_sub.plot(
+        ax=ax, color="#ffffff", linewidth=0.65 * symscale, capstyle="butt", zorder=z_fill
     )
-    gs_left, gs_right = _generate_parallels(rough_surf, offset_m)
+    gs_left, gs_right = _generate_parallels(gdf_sub, offset_m)
+    ls_left = (0, (2.6, 1.8)) if rough_flag else "-"
+    ls_right = (0, (2.6, 1.8)) if rough_flag else (0, (2.8, 1.8))
     if not gs_left.empty:
       gs_left.plot(
           ax=ax,
           color="#000000",
           linewidth=0.40 * symscale,
-          linestyle=(0, (2.6, 1.8)),
-          zorder=40.0,
+          linestyle=ls_left,
+          capstyle="butt",
+          zorder=z_par,
       )
     if not gs_right.empty:
       gs_right.plot(
           ax=ax,
           color="#000000",
           linewidth=0.40 * symscale,
-          linestyle=(0, (2.6, 1.8)),
-          zorder=40.0,
+          linestyle=ls_right,
+          capstyle="butt",
+          zorder=z_par,
       )
+
+  rough_surf = lines[is_rough & (~is_tunnel) & (~is_bridge)]
+  rough_brdg = lines[is_rough & (~is_tunnel) & is_bridge]
+  rough_tunn = lines[is_rough & is_tunnel]
+  _plot_track_group(rough_surf, True, 40.0, 46.0)
+  if not rough_brdg.empty:
+    clipped_rb = _clip_track_bridges_at_junctions(rough_brdg, road_polys_with_nodes)
+    _plot_track_group(clipped_rb, True, 54.0, 54.1)
   if not rough_tunn.empty:
     rough_tunn.plot(
         ax=ax,
@@ -222,29 +300,13 @@ def _draw_topo_tracks(ax, lines, is_tunnel, scale=25000, symscale=1.0):
         zorder=37.0,
     )
 
-  norm_surf = lines[is_norm & (~is_tunnel)]
+  norm_surf = lines[is_norm & (~is_tunnel) & (~is_bridge)]
+  norm_brdg = lines[is_norm & (~is_tunnel) & is_bridge]
   norm_tunn = lines[is_norm & is_tunnel]
-  if not norm_surf.empty:
-    norm_surf.plot(
-        ax=ax, color="#ffffff", linewidth=0.65 * symscale, zorder=46.0
-    )
-    gs_left, gs_right = _generate_parallels(norm_surf, offset_m)
-    if not gs_left.empty:
-      gs_left.plot(
-          ax=ax,
-          color="#000000",
-          linewidth=0.40 * symscale,
-          linestyle="-",
-          zorder=40.0,
-      )
-    if not gs_right.empty:
-      gs_right.plot(
-          ax=ax,
-          color="#000000",
-          linewidth=0.40 * symscale,
-          linestyle=(0, (2.8, 1.8)),
-          zorder=40.0,
-      )
+  _plot_track_group(norm_surf, False, 40.0, 46.0)
+  if not norm_brdg.empty:
+    clipped_nb = _clip_track_bridges_at_junctions(norm_brdg, road_polys_with_nodes)
+    _plot_track_group(clipped_nb, False, 54.0, 54.1)
   if not norm_tunn.empty:
     norm_tunn.plot(
         ax=ax,
@@ -368,7 +430,7 @@ def _draw_national_borders(ax, lines, scale=25000, symscale=1.0):
   if borders.empty:
     return
 
-  merged = linemerge(borders.geometry.unary_union)
+  merged = _safe_linemerge(borders.geometry.unary_union)
   if merged is None or merged.is_empty:
     return
 
@@ -533,7 +595,7 @@ def draw_lines_and_contours(
 
   route_h = lines[_col(lines, "route") == "hiking"]
   if not route_h.empty:
-    merged_h = linemerge(route_h.geometry.unary_union)
+    merged_h = _safe_linemerge(route_h.geometry.unary_union)
     gpd.GeoSeries([merged_h], crs=route_h.crs).plot(
         ax=ax,
         color="#e60000",
@@ -546,7 +608,7 @@ def draw_lines_and_contours(
 
   route_b = lines[_col(lines, "route").isin(["bicycle", "mtb"])]
   if not route_b.empty:
-    merged_b = linemerge(route_b.geometry.unary_union)
+    merged_b = _safe_linemerge(route_b.geometry.unary_union)
     gpd.GeoSeries([merged_b], crs=route_b.crs).plot(
         ax=ax,
         color="#8e007a",
@@ -560,7 +622,7 @@ def draw_lines_and_contours(
   is_tunnel = _col(lines, "tunnel").isin(["yes", "building_passage"])
   b_val = _col(lines, "bridge").fillna("").astype(str).str.strip().str.lower()
   is_bridge = (b_val != "") & (b_val != "no")
-  _draw_topo_tracks(ax, lines, is_tunnel, scale=scale, symscale=symscale)
+  _draw_topo_tracks(ax, lines, is_tunnel, is_bridge, scale=scale, symscale=symscale)
 
   for (
       _,

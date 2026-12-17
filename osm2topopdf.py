@@ -10,6 +10,15 @@ Released under GPLv3.
 import os
 import sys
 
+IMPORT_FAST2BOUND_CLIPPING = "YES"  # "YES" to enable osm_exact_clip (-fast2bound), "NO" to disable
+
+if str(IMPORT_FAST2BOUND_CLIPPING).strip().upper() in ("YES", "TRUE", "1"):
+  try:
+    from osm_exact_clip import clip_with_pyosmium_fast2bound
+  except ImportError:
+    clip_with_pyosmium_fast2bound = None
+else:
+  clip_with_pyosmium_fast2bound = None
 
 def _setup_colored_console():
   if os.environ.get("NO_COLOR"):
@@ -59,7 +68,7 @@ def _setup_colored_console():
 
 _setup_colored_console()
 
-VERSION = "1.3.5a"
+VERSION = "1.3.6"
 print(f"Starting osm2topopdf v{VERSION} cartographic engine...", flush=True)
 import argparse
 import configparser
@@ -159,16 +168,107 @@ INI_TEMPLATE = (
 )
 
 
+def _program_dir():
+  if getattr(sys, "frozen", False):
+    return os.path.dirname(os.path.abspath(sys.executable))
+  return os.path.dirname(os.path.abspath(__file__))
+
+
+def _resolve_localized_path(file_path, lang_code):
+  if not file_path or not lang_code:
+    return file_path
+  lang = str(lang_code).strip().lower()
+  root, ext = os.path.splitext(file_path)
+  if root.endswith(f"_{lang}"):
+    return file_path
+  localized_path = f"{root}_{lang}{ext}"
+  if os.path.isfile(localized_path):
+    return localized_path
+  return file_path
+
 def load_or_create_ini(ini_path):
-  if not os.path.exists(ini_path):
-    with open(ini_path, "w", encoding="utf-8") as f:
+  prog_dir = _program_dir()
+  prog_ini = os.path.join(prog_dir, "osm2topopdf.ini")
+
+  if not os.path.exists(prog_ini):
+    os.makedirs(prog_dir, exist_ok=True)
+    with open(prog_ini, "w", encoding="utf-8") as f:
       f.write(INI_TEMPLATE)
-    print(f"Created default configuration file: {ini_path}", flush=True)
+    print(f"Created default configuration file: {prog_ini}", flush=True)
 
   cfg = configparser.ConfigParser()
-  cfg.read(ini_path, encoding="utf-8")
-  return cfg
+  try:
+    cfg.read(prog_ini, encoding="utf-8")
+  except configparser.Error as exc:
+    print(
+        f"[ERROR] Invalid program configuration file '{prog_ini}': {exc}",
+        file=sys.stderr,
+        flush=True,
+    )
+    sys.exit(1)
 
+  ini_sources = {
+      section: {opt: prog_ini for opt in cfg.options(section)}
+      for section in cfg.sections()
+  }
+
+  print(f"Loading default configuration: {prog_ini}", flush=True)
+
+  explicit_config = ini_path != "osm2topopdf.ini"
+  local_ini = None
+
+  if explicit_config:
+    if not os.path.exists(ini_path):
+      parent_dir = os.path.dirname(os.path.abspath(ini_path))
+      if parent_dir:
+        os.makedirs(parent_dir, exist_ok=True)
+      with open(ini_path, "w", encoding="utf-8") as f:
+        f.write(INI_TEMPLATE)
+      print(f"Created default configuration file: {ini_path}", flush=True)
+    local_ini = ini_path
+  else:
+    cwd_ini = os.path.join(os.getcwd(), "osm2topopdf.ini")
+    if os.path.isfile(cwd_ini) and os.path.abspath(cwd_ini) != os.path.abspath(prog_ini):
+      local_ini = cwd_ini
+
+  if local_ini:
+    override_cfg = configparser.ConfigParser()
+    try:
+      override_cfg.read(local_ini, encoding="utf-8")
+    except configparser.Error as exc:
+      print(
+          f"[WARNING] Invalid local configuration file '{local_ini}': {exc}. Ignoring local overrides.",
+          flush=True,
+      )
+      override_cfg = None
+
+    if override_cfg is not None:
+      overridden_keys = []
+      for section in override_cfg.sections():
+        for opt, val in override_cfg.items(section):
+          base_val = (
+              cfg.get(section, opt, fallback="").strip()
+              if cfg.has_option(section, opt)
+              else ""
+          )
+          if val.strip() != base_val:
+            overridden_keys.append(opt)
+
+      if overridden_keys:
+        keys_str = ", ".join(overridden_keys)
+        print(f"Using local configuration ({local_ini}) for: {keys_str}", flush=True)
+      else:
+        print(f"Using local configuration: {local_ini}", flush=True)
+
+      for section in override_cfg.sections():
+        if not cfg.has_section(section):
+          cfg.add_section(section)
+          ini_sources[section] = {}
+        for opt, val in override_cfg.items(section):
+          cfg.set(section, opt, val)
+          ini_sources[section][opt] = local_ini
+
+  return cfg, ini_sources
 
 def compute_symscale(val_str, scale):
   val = str(val_str).strip().lower()
@@ -211,25 +311,38 @@ def parse_args():
   pre = argparse.ArgumentParser(add_help=False)
   pre.add_argument("-config", default="osm2topopdf.ini")
   pre_args, _ = pre.parse_known_args()
-  cfg = load_or_create_ini(pre_args.config)
+  cfg, ini_sources = load_or_create_ini(pre_args.config)
 
-  def _resolve_default_cfg_file(fname):
-    if fname and not os.path.exists(fname) and getattr(sys, "frozen", False):
-      exe_candidate = os.path.join(
-          os.path.dirname(os.path.abspath(sys.executable)), fname
-      )
-      if os.path.isfile(exe_candidate):
-        return exe_candidate
-    return fname
+  def _resolve_ini_path(val, src_ini_path):
+    if not val:
+      return val
+    if os.path.isabs(val) or any(ch in val for ch in ("*", "?")):
+      return val
+    if os.path.exists(val):
+      return os.path.normpath(val)
+    if src_ini_path:
+      base_dir = os.path.dirname(os.path.abspath(src_ini_path))
+      candidate = os.path.normpath(os.path.join(base_dir, val))
+      if os.path.exists(candidate):
+        return candidate
+    prog_candidate = os.path.normpath(os.path.join(_program_dir(), val))
+    if os.path.exists(prog_candidate):
+      return prog_candidate
+    return os.path.normpath(val)
 
-  def_inosm = cfg.get("PATHS", "inosm", fallback="")
+  def _cfg_path(option, fallback=""):
+    raw = cfg.get("PATHS", option, fallback=fallback)
+    src_ini = ini_sources.get("PATHS", {}).get(option)
+    return _resolve_ini_path(raw, src_ini)
+
+  def_inosm = _cfg_path("inosm", fallback="")
   def_outosm = cfg.get("PATHS", "outosm", fallback="section.osm")
-  def_dtm = cfg.get("PATHS", "dtm", fallback="")
-  def_contours = cfg.get("PATHS", "contours", fallback="contour_lines.osm")
-  def_exclude = _resolve_default_cfg_file(cfg.get("PATHS", "exclude", fallback="names.txt"))
-  def_filters = _resolve_default_cfg_file(cfg.get("PATHS", "filters", fallback="osmfilters.txt"))
-  def_labels = _resolve_default_cfg_file(cfg.get("PATHS", "labels", fallback="labels.txt"))
-  def_custom = _resolve_default_cfg_file(cfg.get("PATHS", "custom", fallback="custom.txt"))
+  def_dtm = _cfg_path("dtm", fallback="")
+  def_contours = _cfg_path("contours", fallback="contour_lines.osm")
+  def_exclude = _cfg_path("exclude", fallback="names.txt")
+  def_filters = _cfg_path("filters", fallback="osmfilters.txt")
+  def_labels = _cfg_path("labels", fallback="labels.txt")
+  def_custom = _cfg_path("custom", fallback="custom.txt")
   def_scale = cfg.getint("MAP", "scale", fallback=25000)
   def_pad = cfg.getfloat("MAP", "pad", fallback=500.0)
   def_dtmmain = cfg.getfloat("MAP", "dtmmain", fallback=100.0)
@@ -316,12 +429,23 @@ def parse_args():
   parser.add_argument(
       "-fast",
       action="store_true",
-      help="Use native C++ pyosmium filters (FileProcessor + IdFilter) for fast clipping.",
+      help="Use fast C++ IdFilter mode when clipping -inosm with pyosmium.",
   )
   parser.add_argument(
       "-superfast",
       action="store_true",
-      help="Single-pass clipping with pyosmium C++ BackReferenceWriter.",
+      help="Use single-pass C++ BackReferenceWriter mode when clipping -inosm with pyosmium.",
+  )
+  if clip_with_pyosmium_fast2bound is not None:
+    parser.add_argument(
+        "-fast2bound",
+        action="store_true",
+        help="Clip -inosm quickly and cut all features strictly at the map bounds",
+    )
+  parser.add_argument(
+      "-outosmonly",
+      action="store_true",
+      help="Only clip -inosm to -outosm around the GPX tracks and exit without generating the PDF.",
   )
   parser.add_argument(
       "-debug",
@@ -381,7 +505,7 @@ def parse_args():
   parser.add_argument(
       "-custom",
       default=def_custom,
-      help="File with custom node (max 100), line (max 50), and area (max 10) styling rules.",
+      help="File with custom node (max 100), line (max 50), and area (max 25) styling rules.",
   )
   parser.add_argument(
       "-outpdf",
@@ -454,7 +578,13 @@ def parse_args():
   else:
     args.flag_mode = "yes"
   return args
-def load_gpx_track(gpx_path, utm_pref="auto", target_epsg=None):
+def load_gpx_track(
+    gpx_path,
+    utm_pref="auto",
+    target_epsg=None,
+    fallback_name="Track 1",
+    warn_missing_name=False,
+):
   if not os.path.exists(gpx_path):
     raise FileNotFoundError(f"GPX file not found: {gpx_path}")
   tree = ET.parse(gpx_path)
@@ -470,7 +600,12 @@ def load_gpx_track(gpx_path, utm_pref="auto", target_epsg=None):
       track_name = el.text.strip()
       break
   if not track_name:
-    track_name = os.path.splitext(os.path.basename(gpx_path)).replace("_", " ")
+    track_name = fallback_name
+    if warn_missing_name:
+      print(
+          f"[WARNING] Missing <name> tag in '{gpx_path}': using '{track_name}' in legend.",
+          flush=True,
+      )
 
   garmin_color = ""
   for el in root.iter():
@@ -573,6 +708,31 @@ def _abort_if_empty_osm_clip(file_in, file_out, n_nodes, n_ways, n_rels):
         flush=True,
     )
     sys.exit(1)
+
+
+def _inject_osm_bounds_xml(file_out, lon_min, lat_min, lon_max, lat_max):
+  """Inserisce il tag <bounds> nell'header XML di un file .osm."""
+  if not file_out.lower().endswith(".osm") or not os.path.isfile(file_out):
+    return
+
+  bounds_tag = (
+      f'  <bounds minlat="{lat_min:.7f}" minlon="{lon_min:.7f}" '
+      f'maxlat="{lat_max:.7f}" maxlon="{lon_max:.7f}"/>\n'
+  )
+
+  tmp_inject = f"{file_out}.bounds.tmp"
+  inserted = False
+  with open(file_out, "r", encoding="utf-8") as fin, open(
+      tmp_inject, "w", encoding="utf-8"
+  ) as fout:
+    for i, line in enumerate(fin):
+      fout.write(line)
+      if not inserted and i < 5 and line.lstrip().startswith("<osm "):
+        fout.write(bounds_tag)
+        inserted = True
+
+  os.replace(tmp_inject, file_out)
+
 
 
 def _is_pid_running(pid):
@@ -772,6 +932,7 @@ def clip_with_pyosmium(file_in, file_out, xmin, ymin, xmax, ymax, utm_epsg):
 
   writer = osmium.SimpleWriter(tmp_out)
 
+
   class _WritePass(osmium.SimpleHandler):
 
     def __init__(self):
@@ -810,6 +971,7 @@ def clip_with_pyosmium(file_in, file_out, xmin, ymin, xmax, ymax, utm_epsg):
     writer_handler.apply_file(file_in, locations=False)
     writer.close()
     os.replace(tmp_out, file_out)
+    _inject_osm_bounds_xml(file_out, lon_min, lat_min, lon_max, lat_max)
   except BaseException:
     try:
       writer.close()
@@ -1009,6 +1171,7 @@ def clip_with_pyosmium_fast(
         writer.add_relation(obj)
     writer.close()
     os.replace(tmp_out, file_out)
+    _inject_osm_bounds_xml(file_out, lon_min, lat_min, lon_max, lat_max)
   except BaseException:
     try:
       writer.close()
@@ -1168,10 +1331,35 @@ def _resolve_final_credits(args, strings, active_lang, utm_label):
       .replace("{dtmsec}", str(int(round(args.dtmsec))))
       .replace("eq. 25 m", f"eq. {int(round(args.dtmsec))} m")
   )
+
 def main():
   t_start = time.perf_counter()
   args = parse_args()
   strings, active_lang = load_language(args.lang)
+  print(
+      f"Scale 1:{args.scale} | Symbol"
+      + chr(47)
+      + f"label scale factor (-symscale): {args.symscale_val} | Language: {active_lang}",
+      flush=True,
+  )
+  resolved_custom = _resolve_localized_path(args.custom, active_lang)
+  if resolved_custom != args.custom:
+    print(
+        f"Loading custom styles ({active_lang}): {os.path.abspath(resolved_custom)}",
+        flush=True,
+    )
+  elif resolved_custom and os.path.isfile(resolved_custom):
+    print(
+        f"Loading custom styles: {os.path.abspath(resolved_custom)}",
+        flush=True,
+    )
+  elif resolved_custom:
+    print(
+        f"Custom styles file not found (skipping): {os.path.abspath(resolved_custom)}",
+        flush=True,
+    )
+  args.custom = resolved_custom
+
   if args.date is None:
     now = datetime.now()
     if active_lang in ("it", "fr", "es"):
@@ -1222,10 +1410,7 @@ def main():
     )
     sys.exit(1)
 
-  print(
-      f"Scale 1:{args.scale} | Symbol" + chr(47) + f"label scale factor (-symscale): {args.symscale_val} | Language: {active_lang}",
-      flush=True,
-  )
+
 
   main_tracks = []
   used_main_colors = set()
@@ -1234,7 +1419,7 @@ def main():
   gxmin = gymin = float("inf")
   gxmax = gymax = float("-inf")
 
-  for path_main in args.track:
+  for idx_t, path_main in enumerate(args.track, start=1):
     if not os.path.isfile(path_main):
       print(
           f"[ERROR] GPX track file not found: '{os.path.abspath(path_main)}'",
@@ -1246,7 +1431,11 @@ def main():
     print(f"Loading GPX track: {path_main}", flush=True)
     try:
       gdf_m, ep, lbl, t_name, g_col = load_gpx_track(
-          path_main, args.utm, target_epsg=utm_epsg
+          path_main,
+          args.utm,
+          target_epsg=utm_epsg,
+          fallback_name=f"Track {idx_t}",
+          warn_missing_name=args.trackcolor_on,
       )
     except ValueError as exc:
       print(f"[ERROR] {exc} Main track skipped.", file=sys.stderr, flush=True)
@@ -1284,7 +1473,7 @@ def main():
 
   var_tracks = []
   used_var_colors = set()
-  for path_var in args.trackvar:
+  for idx_v, path_var in enumerate(args.trackvar, start=1):
     if not os.path.isfile(path_var):
       print(
           f"[ERROR] GPX variant file not found: '{os.path.abspath(path_var)}'",
@@ -1295,7 +1484,11 @@ def main():
     print(f"Loading GPX variant: {path_var}", flush=True)
     try:
       gdf_v, _, _, v_name, vg_col = load_gpx_track(
-          path_var, args.utm, target_epsg=utm_epsg
+          path_var,
+          args.utm,
+          target_epsg=utm_epsg,
+          fallback_name=f"Track Var {idx_v}",
+          warn_missing_name=args.trackcolor_on,
       )
     except ValueError as exc:
       print(f"[WARNING] {exc} Variant skipped.", flush=True)
@@ -1431,7 +1624,11 @@ def main():
         print(f"[ERROR] {exc}", file=sys.stderr, flush=True)
         sys.exit(1)
 
-      if args.superfast:
+      if getattr(args, "fast2bound", False) and clip_with_pyosmium_fast2bound is not None:
+        clip_fn = lambda fi, fo, x0, y0, x1, y1, ep: clip_with_pyosmium_fast2bound(
+            fi, fo, x0, y0, x1, y1, ep, preclip_fn=clip_with_pyosmium_fast
+        )
+      elif args.superfast:
         clip_fn = clip_with_pyosmium_superfast
       elif args.fast:
         clip_fn = clip_with_pyosmium_fast
@@ -1454,6 +1651,20 @@ def main():
             os.remove(lock_path)
           except OSError:
             pass
+  if args.outosmonly:
+    if not args.inosm:
+      print(
+          "[ERROR] -outosmonly requires -inosm to be specified (on CLI or in INI).",
+          file=sys.stderr,
+          flush=True,
+      )
+      sys.exit(1)
+    dt_tot = time.perf_counter() - t_start
+    print(
+        f"Clipped OSM saved to '{args.outosm}' in {dt_tot:.2f}s (exiting as requested by -outosmonly).",
+        flush=True,
+    )
+    return
 
   if not os.path.exists(args.outosm):
     raise FileNotFoundError(
@@ -1855,6 +2066,7 @@ def clip_with_pyosmium_superfast(
       _abort_if_empty_osm_clip(file_in, file_out, 0, 0, 0)
 
     os.replace(tmp_out, file_out)
+    _inject_osm_bounds_xml(file_out, lon_min, lat_min, lon_max, lat_max)
   except BaseException:
     if os.path.exists(tmp_out):
       os.remove(tmp_out)

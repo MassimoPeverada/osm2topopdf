@@ -28,7 +28,7 @@ Released under the **GNU General Public License v3.0 (GPLv3)**.
 - **Cartographic TOPO Styling:** Renders landcover polygons, buildings, road hierarchies, rough/forest tracks with parallel edges, marked hiking and MTB/cycle trails, railways, aerialways, waterways, and custom vector symbols.
 - **Georeferenced PDF Output:** Embeds ISO 32000 geospatial metadata (`EPSG` / `WKT` / `Viewport`) directly into the output PDF, ready for mobile GPS apps (e.g., Avenza Maps, Locus Map, QField) and GIS software.
 - **Contour Lines from DTM or OSM:** Generates smooth index and intermediate contour lines directly from **ESRI ASCII Grid (`.asc`)** or **GeoTIFF (`.tif`, `.tiff`)** Digital Terrain Models (single file, multi-tile folder, or mixed-resolution datasets) or loads pre-existing OSM contour files.
-- **Fast OSM Clipping:** Integrates `pyosmium` (including C++ `-fast` and single-pass `-superfast` modes) to extract the required bounding box directly from large `.osm.pbf` extracts.
+- **Fast & Exact OSM Clipping:** Integrates `pyosmium` (`-fast`, single-pass `-superfast`, and exact boundary `-fast2bound` via `osm_exact_clip.py`) plus clip-only export (`-outosmonly`) to extract clean bounding boxes directly from large `.osm.pbf` extracts.
 - **Smart Label & Symbol Placement:** Priority-based classification engine with 400 m deduplication, border clipping, and bounding-box collision avoidance.
 - **Multilingual Legend & Axes:** Defaults to English (`-lang en`), with built-in support for Italian (`-lang it`), French (`-lang fr`), German (`-lang de`), and Spanish (`-lang es`), plus easy extensibility to other languages.
 - **Automatic UTM Zone Detection:** Automatically selects the appropriate WGS 84 UTM zone from the GPX track centroid (or accepts a manual zone such as `32N` or `19S`).
@@ -157,6 +157,8 @@ Running `python osm2topopdf.py` with no arguments prints the full help message a
 | :--- | :--- | :--- |
 | `-fast` | `False` | Uses native C++ `pyosmium` filters (`FileProcessor` + `IdFilter`) for faster clipping. |
 | `-superfast` | `False` | Single-pass clipping using `pyosmium` C++ `BackReferenceWriter` (fastest on large `.pbf` files). |
+| `-fast2bound` | `False` | Pre-clips with `pyosmium` and geometrically trims all nodes, ways, closed polygons, and multipolygons strictly along the exact map bounding box (`osm_exact_clip.py`), writing canonical ordered OSM output with `<bounds>` metadata. |
+| `-outosmonly` | `False` | Clips `-inosm` into `-outosm` around the input GPX bounding box and exits immediately without loading map features or generating the PDF. |
 | `-force` | `False` | Overwrites an existing `-outosm` file without asking for confirmation. |
 
 ### Elevation & Contour Lines
@@ -351,6 +353,7 @@ English strings are built into `i18n.py`. To add another language (for example, 
 - `osm2topopdf.py` – Main CLI entry point, GPX loader, `pyosmium` clipper, and georeferenced PDF builder
 - `i18n.py` / `lang_*.json` – Internationalization loader and translations (`it`, `fr`, `de`, `es`)
 - `osm_loader.py` – OSM XML/PBF parser, multipolygon assembler, and spatial clipper
+- `osm_exact_clip.py` – Optional exact-boundary geometric OSM clipper (`-fast2bound`) powered by `pyosmium` and Shapely
 - `dtm_contours.py` – Multi-tile `.asc` and GeoTIFF (`.tif`/`.tiff`) DTM reader with automatic CRS reprojection, best-resolution mosaicking, and contour line generator
 - `topo_polygons.py` – Landcover, water, protected areas, and building renderer
 - `topo_lines.py` – Roads, tracks, trails, railways, aerialways, waterways, and labeled contours renderer
@@ -399,6 +402,22 @@ Planned features and improvements for upcoming releases (v1.4.0+):
 - **Additional Language Packs:** Community translations (e.g., Portuguese, Dutch, Polish) via `lang_<code>.json` files.
 
 ## Changelog
+
+### v1.3.6 (2026-12-17)
+- **Added `-fast2bound` exact boundary clipping (`osm_exact_clip.py`)**:
+  - Introduced an optional modular clipping engine (`IMPORT_FAST2BOUND_CLIPPING = "YES" / "NO"`) that pre-clips the source OSM file and geometrically cuts all nodes, ways, closed polygons, and multipolygons strictly along the exact map bounding box using `pyosmium` and Shapely.
+  - Eliminates protruding ways, rivers, forests, and scattered out-of-bounds POIs/labels while preserving internal relations (`route`, `restriction`, `route_master`) and writing canonical ordered OSM output (`Node -> Way -> Relation`) with `<bounds>` metadata and clean sequential positive IDs.
+- **Added the `-outosmonly` command-line flag**:
+  - Clips `-inosm` into `-outosm` (via `pyosmium` standard, `-fast`, `-superfast`, or `-fast2bound`) around the input GPX bounding box and exits immediately without loading map features or generating the PDF.
+- **Small Refinements**:
+  - **Localized Style & Legend (`osm2topopdf.py`)**:
+    - Added `_resolve_localized_path()` to load `<name>_<lang>.txt` (e.g., `custom_it.txt`) with fallback to `custom.txt`, logging resolved absolute paths (`os.path.abspath()`).
+    - Added automatic legend date formatting by active language (`DD/MM/YYYY` for `it`, `fr`, `es`; `DD.MM.YYYY` for `de`; `YYYY-MM-DD` otherwise) when `-date` is omitted.
+  - **Startup Logging & Config Cleanup (`osm2topopdf.py`, `osm2topopdf.ini`)**:
+    - Moved the scale, `-symscale`, and active language summary line right after `load_language()` and removed the duplicate print later in the run.
+  - **Track Bridges & Road Junction Clipping (`topo_lines.py`)**:
+    - Updated `_draw_topo_tracks()` to separate bridged tracks (`bridge=yes`) from surface tracks, rendering track bridges (`grade1`–`grade5`) at `zorder=54.0 / 54.1` so they cleanly pass over underlying roads and waterways.
+    - Added `_clip_track_bridges_at_junctions()` to geometrically trim track bridge endpoints against buffered surface road polygons when connecting at road junctions, preventing white/casing overlaps at T-junctions, angled intersections, and multi-way splits while preserving full width on overpasses.
 
 ### v1.3.5a (2026-12-08)
 - **Tighter & Rounded GPX Variant Dashes (`osm2topopdf.py`, `legend.py`)**: Adjusted `-trackvar` dash spacing (`(0, (0.45, 1.45))` with `capstyle="round"` / `joinstyle="round"` on the map and `(0, (1.6, 1.3))` in the legend) for cleaner rendering on sharp turns and dense urban routes.

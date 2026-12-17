@@ -934,6 +934,7 @@ def load_custom_styles(custom_path="custom.txt"):
       })
 
   n_tot = len(nodes_list) + len(lines_list) + len(areas_list)
+
   if n_tot > 0:
     print(
         f"Loaded custom styles from '{custom_path}': "
@@ -942,7 +943,13 @@ def load_custom_styles(custom_path="custom.txt"):
         f"{len(areas_list)}/{MAX_CUSTOM_AREAS} areas.",
         flush=True,
     )
+  else:
+    print(
+        f"Loaded custom styles from '{custom_path}' (0 active rules).",
+        flush=True,
+    )
   return styles
+
 def _row_matches_rule(row, rule_match, geom=None, map_scale=25000):
   scale_conds = rule_match.get("scale", ())
   if scale_conds:
