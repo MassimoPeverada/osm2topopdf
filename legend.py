@@ -16,7 +16,7 @@ from topo_custom import (
 from topo_symbols import TOPO_MARKERS
 
 # Increase by 1 every time you add a new built-in element to `items` in `draw_legend()`
-BASE_LEGEND_ITEM_COUNT = 56
+BASE_LEGEND_ITEM_COUNT = 57
 
 class _BoxSymbol:
 
@@ -838,6 +838,16 @@ def draw_legend(
           markerfacecolor="#000000",
           markersize=6.2,
           label=strings.get("legend_castle"),
+      ),
+      Line2D(
+          z,
+          z,
+          marker="*",
+          color="w",
+          markerfacecolor="#000000",
+          markeredgecolor="#000000",
+          markersize=6.2,
+          label=strings.get("legend_attraction"),
       ),
       _BoxSymbol("square", "#bf0000", "+"),
       _BoxSymbol("square", "#000000", "AIRPLANE"),

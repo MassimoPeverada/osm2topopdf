@@ -56,6 +56,7 @@ DEFAULT_STRINGS = {
     "legend_place_of_worship_other": "Place of worship (other)",
     "legend_station": "Railway station",
     "legend_castle": "Castle or tower",
+    "legend_attraction": "Monument / Attraction",
     "legend_hospital": "Hospital",
     "legend_aerodrome": "Airport / airfield",
     "legend_viewpoint": "Viewpoint",

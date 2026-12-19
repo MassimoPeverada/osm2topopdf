@@ -414,8 +414,10 @@ Planned features and improvements for upcoming releases (v1.4.0+):
 
 ## Changelog
 
-### v1.3.6a (2026-12-17 - only source)
+### v1.3.6a (2026-12-19 - only source)
 - **Fixed duplicate railway station icons:** Removed `building=train_station` from `classify_feature()` in `topo_classifier.py` so that station buildings are rendered strictly as building polygons without generating a second railway station icon alongside `railway=station` / `railway=halt` nodes.
+- **Added Monument / Attraction symbol to legend (`legend.py`, `i18n.py`, `lang_*.json`):** Added the black star marker (`historic` / `tourism_attraction`) with full multilingual translations (`en`, `it`, `fr`, `de`, `es`) and updated `BASE_LEGEND_ITEM_COUNT`.
+
 
 ### v1.3.6 (2026-12-17)
 - **Added `-fast2bound` exact boundary clipping (`osm_exact_clip.py`)**:
