@@ -137,6 +137,13 @@ python osm2topopdf.py -track my_hike.gpx -outosm area.osm -lang it -title "MONTE
 python osm2topopdf.py -track main_route.gpx -trackvar variant1.gpx variant2.gpx -scale 15000 -outpdf detailed_map.pdf
 ```
 
+> [!TIP]
+> **Clean & Snap GPX Tracks to OpenStreetMap Roads and Trails:**
+> You can use [**gpxeditor**](https://github.com/MassimoPeverada/gpxeditor) (a companion offline GPX auto-router and editor) to automatically snap and route your GPX tracks onto local `.osm` / `.osm.pbf` data so they align seamlessly with OpenStreetMap roads, tracks, and trails on the generated PDF map.
+
+
+---
+
 ---
 ## Command-Line Options
 
@@ -406,6 +413,9 @@ Planned features and improvements for upcoming releases (v1.4.0+):
 - **Additional Language Packs:** Community translations (e.g., Portuguese, Dutch, Polish) via `lang_<code>.json` files.
 
 ## Changelog
+
+### v1.3.6a (2026-12-17 - only source)
+- **Fixed duplicate railway station icons:** Removed `building=train_station` from `classify_feature()` in `topo_classifier.py` so that station buildings are rendered strictly as building polygons without generating a second railway station icon alongside `railway=station` / `railway=halt` nodes.
 
 ### v1.3.6 (2026-12-17)
 - **Added `-fast2bound` exact boundary clipping (`osm_exact_clip.py`)**:

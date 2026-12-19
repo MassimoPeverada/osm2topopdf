@@ -228,7 +228,7 @@ def classify_feature(row, is_node=False):
   if amen == "hospital":
     return "hospital", name, ""
   rw_poly = _val(row, "railway")
-  if bld == "train_station" or rw_poly in ("station", "halt"):
+  if rw_poly in ("station", "halt"):
     if _val(row, "station") == "subway":
       return None, "", ""
     return ("railway_halt" if rw_poly == "halt" else "railway_station"), name, ""
