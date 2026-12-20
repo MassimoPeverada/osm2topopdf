@@ -2,6 +2,8 @@
   "east_label": "Este [m]",
   "north_label": "Norte [m]",
   "scale_prefix": "Escala 1:",
+  "_comment_thousands_sep": "Separador de miles para la escala (ej. '.' -> 1:15.000 | ',' -> 1:15,000 | ' ' -> 1:15 000 | '' -> 1:15000)",
+  "thousands_sep": ".",
   "author_prefix": "Autor:",
   "date_prefix": "Fecha:",
   "pdf_subject": "Mapa topográfico Escala 1:{scale} ({utm})",

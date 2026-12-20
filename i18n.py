@@ -6,6 +6,8 @@ DEFAULT_STRINGS = {
     "east_label": "East [m]",
     "north_label": "North [m]",
     "scale_prefix": "Scale 1:",
+    # Thousands separator used in the map scale (e.g., "," -> 1:15,000 | "." -> 1:15.000 | " " -> 1:15 000)
+    "thousands_sep": ",",
     "author_prefix": "Author:",
     "date_prefix": "Date:",
     "pdf_subject": "Topographic map Scale 1:{scale} ({utm})",
@@ -111,7 +113,7 @@ def load_language(lang_code):
       data = json.load(f)
     if isinstance(data, dict):
       for k, v in data.items():
-        if k in strings and isinstance(v, str) and v.strip():
+        if k in strings and isinstance(v, str) and (v.strip() or k == "thousands_sep"):
           strings[k] = v
     return strings, code
   except Exception as exc:

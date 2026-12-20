@@ -2,6 +2,8 @@
   "east_label": "Est [m]",
   "north_label": "Nord [m]",
   "scale_prefix": "Scala 1:",
+  "_comment_thousands_sep": "Separatore delle migliaia per la scala (es. '.' -> 1:15.000 | ',' -> 1:15,000 | ' ' -> 1:15 000 | '' -> 1:15000)",
+  "thousands_sep": ".",
   "author_prefix": "Autore:",
   "date_prefix": "Data:",
   "pdf_subject": "Mappa topografica Scala 1:{scale} ({utm})",

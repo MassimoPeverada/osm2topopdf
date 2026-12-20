@@ -1034,7 +1034,10 @@ def draw_legend(
   ax_l.text(0.0, y_cursor, map_title, fontsize=9.0, fontweight="bold", va="top")
   y_cursor -= (9.0 * 1.45) / legend_h_pt
 
-  scale_str = f"{scale:,}"
+  # Format map scale using the language-specific thousands separator (defaults to ",")
+  sep = strings.get("thousands_sep", ",")
+  scale_str = f"{scale:,}".replace(",", sep)
+
   ax_l.text(
       0.0,
       y_cursor,

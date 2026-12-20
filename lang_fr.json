@@ -2,6 +2,8 @@
   "east_label": "Est [m]",
   "north_label": "Nord [m]",
   "scale_prefix": "Échelle 1:",
+  "_comment_thousands_sep": "Séparateur des milliers pour l'échelle (ex. '.' -> 1:15.000 | ',' -> 1:15,000 | ' ' -> 1:15 000 | '' -> 1:15000)",
+  "thousands_sep": ".",
   "author_prefix": "Auteur :",
   "date_prefix": "Date :",
   "pdf_subject": "Carte topographique Échelle 1:{scale} ({utm})",
