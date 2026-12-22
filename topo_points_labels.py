@@ -14,6 +14,8 @@ from matplotlib.patches import FancyBboxPatch
 from matplotlib.textpath import TextPath
 
 LABEL_DEDUP_RADIUS_M = 400.0
+LABEL_COLLISION_PAD_X_PT = 1.1
+LABEL_COLLISION_PAD_Y_PT = 1.1
 
 def draw_points_and_labels(
     ax,
@@ -46,6 +48,7 @@ def draw_points_and_labels(
       custom_ecol = None
       custom_bg_marker = None
       custom_bg_col = None
+      custom_lbl_style = {}
       if custom_styles:
         if is_node:
           custom_rule = match_custom_node(row, custom_styles, map_scale=scale)
@@ -55,6 +58,16 @@ def draw_points_and_labels(
             custom_rule = match_custom_node(row, custom_styles, map_scale=scale)
         else:
           custom_rule = match_custom_line(row, custom_styles, map_scale=scale)
+
+      if custom_rule is not None:
+        custom_lbl_style = {
+            "label_size": custom_rule.get("label_size"),
+            "label_color": custom_rule.get("label_color"),
+            "label_weight": custom_rule.get("label_weight"),
+            "label_bg": custom_rule.get("label_bg"),
+            "label_border_color": custom_rule.get("label_border_color"),
+            "label_border_width": custom_rule.get("label_border_width"),
+        }
 
       if custom_rule is not None:
         cat = custom_rule.get("id")
@@ -98,7 +111,7 @@ def draw_points_and_labels(
               else row.get("clean_name", "")
           )
           t1 = str(raw_lbl).strip() if custom_rule.get("show_label") else ""
-          if t1.lower() == "nan":
+          if t1.lower() == "nan" or row.geometry.length < 200:
             t1 = ""
           t2 = ""
           prio = custom_rule.get("priority")
@@ -165,6 +178,12 @@ def draw_points_and_labels(
           if mod.get("replacename"):
             t1 = mod.get("replacename")
 
+      member_hw = ""
+      if "_member_highway" in row.index and row.get("_member_highway") is not None:
+        val_hw = str(row.get("_member_highway")).strip().lower()
+        if val_hw != "nan":
+          member_hw = val_hw
+
       candidates.append({
           "cat": cat,
           "prio": prio,
@@ -176,10 +195,12 @@ def draw_points_and_labels(
           "marker": marker,
           "msize": msize * (symscale ** 2),
           "has_icon": has_icon,
+          "member_hw": member_hw,
           "custom_color": custom_col,
           "custom_edgecolor": custom_ecol,
           "custom_bg_marker": custom_bg_marker,
           "custom_bg_color": custom_bg_col,
+          **custom_lbl_style,
       })
 
   candidates.sort(key=lambda c: c.get("prio"), reverse=True)
@@ -218,9 +239,16 @@ def draw_points_and_labels(
     fsize_base, fweight, fstyle, col = TOPO_FONT_STYLES.get(
         item.get("font"), TOPO_FONT_STYLES.get("Text4")
     )
+    if item.get("label_size") is not None:
+      fsize_base = item.get("label_size")
+    if item.get("label_color"):
+      col = item.get("label_color")
+    if item.get("label_weight"):
+      fweight = item.get("label_weight")
+    elif item.get("label_bg"):
+      fweight = "bold"
     fsize = fsize_base * symscale
     text = f"{item.get('t1')}\n{item.get('t2')}".strip()
-
     icon_box = None
     if item.get("has_icon") and item.get("marker"):
       r_m = (math.sqrt(item.get("msize")) * 0.45) * pt_to_m
@@ -245,17 +273,24 @@ def draw_points_and_labels(
       y_txt = y
       va_align = "center_baseline"
 
-    is_boxed = item.get("cat") in ("TextHiking3", "TextBike3", "TextRoad")
-    has_desc = any(ch in "gjpqyçşţąęįųŋȝþ,;()[]{}_|" for ch in text) if text else False
-
+    has_custom_bg = bool(item.get("label_bg"))
+    is_boxed = (
+        has_custom_bg
+        or (item.get("cat") in ("TextHiking3", "TextBike3", "TextRoad"))
+        or (
+            item.get("font")
+            in ("TextHiking3", "Text4RBox", "Text4MBox", "TextBike3", "TextRoad")
+        )
+    )
+    fp = FontProperties(family="sans-serif", weight=fweight, style=fstyle)
+    tp_lbl = None
+    bb_lbl = None
     text_box = None
     if text:
-      w_factor = 0.68 if fweight == "bold" else 0.58
-      w_m = (max(len(r) for r in lines_txt) * fsize * w_factor * pt_to_m) + (
-          0.6 * symscale * pt_to_m
-      )
-      h_factor = 1.02 if (is_boxed and not has_desc) else 1.35
-      h_m = (num_lines * fsize * h_factor * pt_to_m) + (0.4 * symscale * pt_to_m)
+      tp_lbl = TextPath((0, 0), text, size=fsize, prop=fp)
+      bb_lbl = tp_lbl.get_extents()
+      w_m = (bb_lbl.width + LABEL_COLLISION_PAD_X_PT * symscale) * pt_to_m
+      h_m = (bb_lbl.height + LABEL_COLLISION_PAD_Y_PT * symscale) * pt_to_m
       half_w = w_m * 0.5
       half_h = h_m * 0.5
       if va_align == "bottom":
@@ -448,14 +483,15 @@ def draw_points_and_labels(
 
     if text:
       if is_boxed:
-        fp = FontProperties(family="sans-serif", weight=fweight, style=fstyle)
-        tp = TextPath((0, 0), text, size=fsize, prop=fp)
-        bb = tp.get_extents()
+        bb = bb_lbl
         glyph_w_m = bb.width * pt_to_m
         glyph_h_m = bb.height * pt_to_m
 
-        pad_x = 0.28 * fsize * pt_to_m
-        pad_y = 0.22 * fsize * pt_to_m
+        is_compact_box = has_custom_bg or (
+            item.get("font") in ("Text4RBox", "Text4MBox")
+        )
+        pad_x = (0.20 if is_compact_box else 0.28) * fsize * pt_to_m
+        pad_y = (0.16 if is_compact_box else 0.22) * fsize * pt_to_m
         box_w = glyph_w_m + 2.0 * pad_x
         box_h = glyph_h_m + 2.0 * pad_y
 
@@ -468,15 +504,45 @@ def draw_points_and_labels(
         glyph_center_offset = (bb.y0 + bb.height * 0.5) * pt_to_m
         y_draw = box_cy - glyph_center_offset
 
-        if item.get("cat") == "TextHiking3":
+        if has_custom_bg:
+          bstyle = f"round,pad=0,rounding_size={0.18 * fsize * pt_to_m}"
+          fcol = item.get("label_bg")
+          raw_bc = item.get("label_border_color")
+          bw_base = (
+              item.get("label_border_width")
+              if item.get("label_border_width") is not None
+              else 0.45
+          )
+          if raw_bc and raw_bc.lower() in ("no", "none", "false", "0"):
+            ecol, blw = "none", 0.0
+          elif not raw_bc or raw_bc.lower() in ("yes", "auto", "true", "1"):
+            ecol, blw = col, bw_base * symscale
+          else:
+            ecol, blw = raw_bc, bw_base * symscale
+        elif item.get("font") == "Text4RBox":
+          bstyle = f"round,pad=0,rounding_size={0.18 * fsize * pt_to_m}"
+          fcol, ecol, blw = "#ff0000", "#ffffff", 0.45 * symscale
+        elif item.get("font") == "Text4MBox":
+          bstyle = f"round,pad=0,rounding_size={0.18 * fsize * pt_to_m}"
+          fcol, ecol, blw = "#8e007a", "#ffffff", 0.45 * symscale
+        elif item.get("cat") == "TextHiking3" or item.get("font") == "TextHiking3":
           bstyle = f"round,pad=0,rounding_size={0.18 * fsize * pt_to_m}"
           fcol, ecol, blw = "white", "#ff0000", 0.6 * symscale
-        elif item.get("cat") == "TextBike3":
+        elif item.get("cat") == "TextBike3" or item.get("font") == "TextBike3":
           bstyle = f"round,pad=0,rounding_size={0.18 * fsize * pt_to_m}"
           fcol, ecol, blw = "#ffd166", "#8e007a", 0.6 * symscale
         else:  # TextRoad
           bstyle = "square,pad=0"
-          fcol, ecol, blw = "#fff65c", "#000000", 0.5 * symscale
+          is_yellow_road = item.get("member_hw") in (
+              "primary",
+              "primary_link",
+              "trunk",
+              "trunk_link",
+              "secondary",
+              "secondary_link",
+          )
+          fcol = "#fff65c" if is_yellow_road else "#ffffff"
+          ecol, blw = "#000000", 0.5 * symscale
 
         patch = FancyBboxPatch(
             (x - box_w * 0.5, box_cy - box_h * 0.5),

@@ -12,6 +12,10 @@ TOPO_FONT_STYLES = {
     "Text12G": (10.5, "bold", "normal", "#006100"),
     "TextRoad": (5.5, "bold", "normal", "#000000"),
     "TextHiking3": (5.5, "bold", "normal", "#ff0000"),
+    "Text4R": (4.2, "bold", "normal", "#ff0000"),
+    "Text4RBox": (4.2, "bold", "normal", "#ffffff"),
+    "Text4M": (4.2, "bold", "normal", "#8e007a"),
+    "Text4MBox": (4.2, "bold", "normal", "#ffffff"),
     "TextBike3": (5.5, "bold", "normal", "#8e007a"),
 }
 
@@ -137,6 +141,20 @@ ICON_ALIASES = {
 }
 
 
+_VALID_LABEL_TAG_KEYS = {
+    "ifname",
+    "ificon",
+    "icon",
+    "offsetlat",
+    "offsetlon",
+    "setlat",
+    "setlon",
+    "replacename",
+    "priority",
+    "priorityname",
+}
+
+
 def load_label_overrides(overrides_path="labels.txt"):
   overrides, custom_priorities = [], {}
   if not os.path.exists(overrides_path):
@@ -144,15 +162,26 @@ def load_label_overrides(overrides_path="labels.txt"):
 
   curr_mod, curr_prio = None, None
   with open(overrides_path, "r", encoding="utf-8", errors="ignore") as f:
-    for line in f:
-      line = line.strip()
-      if not line or line.startswith("'"):
+    for line_num, raw_line in enumerate(f, start=1):
+      line = raw_line.strip()
+      if not line or line.startswith("'") or line.startswith("#"):
         continue
       mk = re.search(r'k="([^"]+)"', line)
       mv = re.search(r'v="([^"]+)"', line)
       if not mk or not mv:
+        print(
+            f"[WARNING] {overrides_path} (line {line_num}): invalid tag syntax '{line}' (expected <tag k=\"...\" v=\"...\"/>).",
+            flush=True,
+        )
         continue
-      k, v = mk.group(1), mv.group(1)
+      k, v = mk.group(1).strip(), mv.group(1)
+
+      if k not in _VALID_LABEL_TAG_KEYS:
+        print(
+            f"[WARNING] {overrides_path} (line {line_num}): unknown tag key '{k}'.",
+            flush=True,
+        )
+        continue
 
       if k == "ifname":
         curr_prio = None
@@ -166,17 +195,57 @@ def load_label_overrides(overrides_path="labels.txt"):
             "replacename": "",
         }
         overrides.append(curr_mod)
-      elif curr_mod is not None and k in ("ificon", "icon"):
-        curr_mod["icon"] = ICON_ALIASES.get(v.strip().lower(), v.strip())
-      elif curr_mod is not None and k in curr_mod:
-        curr_mod[k] = v if k == "replacename" else float(v)
-      elif k == "priority" and curr_mod is not None and curr_prio is None:
-        custom_priorities[curr_mod["name"]] = int(v)
+      elif k in ("ificon", "icon"):
+        if curr_mod is None:
+          print(
+              f"[WARNING] {overrides_path} (line {line_num}): '{k}' must follow an 'ifname' tag.",
+              flush=True,
+          )
+        else:
+          curr_mod["icon"] = ICON_ALIASES.get(v.strip().lower(), v.strip())
+      elif k == "replacename":
+        if curr_mod is None:
+          print(
+              f"[WARNING] {overrides_path} (line {line_num}): 'replacename' must follow an 'ifname' tag.",
+              flush=True,
+          )
+        else:
+          curr_mod["replacename"] = v
+      elif k in ("offsetlat", "offsetlon", "setlat", "setlon"):
+        if curr_mod is None:
+          print(
+              f"[WARNING] {overrides_path} (line {line_num}): '{k}' must follow an 'ifname' tag.",
+              flush=True,
+          )
+        else:
+          try:
+            curr_mod[k] = float(v)
+          except ValueError:
+            print(
+                f"[WARNING] {overrides_path} (line {line_num}): invalid numeric value '{v}' for '{k}', ignored.",
+                flush=True,
+            )
       elif k == "priorityname":
         curr_mod = None
         curr_prio = v
-      elif k == "priority" and curr_prio:
-        custom_priorities[curr_prio] = int(v)
-        curr_prio = None
+      elif k == "priority":
+        try:
+          prio_int = int(float(v))
+        except ValueError:
+          print(
+              f"[WARNING] {overrides_path} (line {line_num}): invalid numeric value '{v}' for 'priority', ignored.",
+              flush=True,
+          )
+          continue
+        if curr_mod is not None and curr_prio is None:
+          custom_priorities[curr_mod["name"]] = prio_int
+        elif curr_prio:
+          custom_priorities[curr_prio] = prio_int
+          curr_prio = None
+        else:
+          print(
+              f"[WARNING] {overrides_path} (line {line_num}): 'priority' must follow 'ifname' or 'priorityname'.",
+              flush=True,
+          )
 
   return overrides, custom_priorities

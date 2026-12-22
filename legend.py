@@ -479,6 +479,55 @@ class _HandlerFlagSymbol(HandlerBase):
         )
     return artists
 
+class _SplitAreaSymbol:
+
+  def __init__(self, left_color, right_color, edgecolor, label):
+    self.left_color = left_color
+    self.right_color = right_color
+    self.edgecolor = edgecolor
+    self.label = label
+
+
+class _HandlerSplitAreaSymbol(HandlerBase):
+
+  def create_artists(
+      self,
+      legend,
+      orig_handle,
+      xdescent,
+      ydescent,
+      width,
+      height,
+      fontsize,
+      trans,
+  ):
+    hw = width * 0.5
+    left_rect = Rectangle(
+        (xdescent, ydescent),
+        hw,
+        height,
+        facecolor=orig_handle.left_color,
+        edgecolor="none",
+        transform=trans,
+    )
+    right_rect = Rectangle(
+        (xdescent + hw, ydescent),
+        hw,
+        height,
+        facecolor=orig_handle.right_color,
+        edgecolor="none",
+        transform=trans,
+    )
+    border = Rectangle(
+        (xdescent, ydescent),
+        width,
+        height,
+        facecolor="none",
+        edgecolor=orig_handle.edgecolor,
+        linewidth=0.6,
+        transform=trans,
+    )
+    return (left_rect, right_rect, border)
 
 def estimate_min_legend_height_mm(
     scale=25000,
@@ -756,8 +805,8 @@ def draw_legend(
       Patch(
           facecolor="#e0fbfc", edgecolor="#90e0ef", label=strings.get("legend_glacier")
       ),
-      Patch(
-          facecolor="#e6dedb", edgecolor="#b5aca9", label=strings.get("legend_rock")
+      _SplitAreaSymbol(
+          "#e6dedb", "#d1cdc9", "#a39d98", strings.get("legend_rock")
       ),
       Patch(
           facecolor="#bae8ff", edgecolor="#5cc2d1", label=strings.get("legend_water")
@@ -1022,6 +1071,7 @@ def draw_legend(
             CustomHatchedAreaSymbol,
             CustomCompositeNodeSymbol,
             _NationalBorderSymbol,
+            _SplitAreaSymbol,
         ),
     ):
       labels.append(v.label)
@@ -1084,6 +1134,7 @@ def draw_legend(
           CustomHatchedAreaSymbol: HandlerCustomHatchedArea(),
           CustomCompositeNodeSymbol: HandlerCustomCompositeNode(),
           _NationalBorderSymbol: _HandlerNationalBorderSymbol(),
+          _SplitAreaSymbol: _HandlerSplitAreaSymbol(),
       },
       loc="upper left",
       bbox_to_anchor=(-0.02, y_legend),

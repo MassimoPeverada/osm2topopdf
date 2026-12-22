@@ -66,13 +66,18 @@ LANDCOVER_STYLES = [
         0.3,
     ),
     (
-        "rocks_quarries",
-        lambda df: _col(df, "natural").isin(
-            ["bare_rock", "scree", "shingle", "rock"]
-        )
+        "rocks",
+        lambda df: _col(df, "natural").isin(["bare_rock", "rock"])
         | _col(df, "landuse").isin(["quarry", "landfill"]),
         "#e6dedb",
         "#b5aca9",
+        0.25,
+    ),
+    (
+        "scree",
+        lambda df: _col(df, "natural").isin(["scree", "shingle"]),
+        "#d1cdc9",
+        "#a39d98",
         0.25,
     ),
     (

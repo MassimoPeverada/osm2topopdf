@@ -709,6 +709,7 @@ def load_osm_data(
   poi_candidates.clear()
 
   ways_coords = {}
+  ways_highway = {}
   line_records = []
   polygon_records = []
   rural_node_ids = set()
@@ -718,6 +719,8 @@ def load_osm_data(
     if len(coords) < 2:
       continue
     ways_coords[wid] = coords
+    if tags and tags.get("highway"):
+      ways_highway[wid] = tags.get("highway")
 
     if not tags:
       continue
@@ -832,7 +835,6 @@ def load_osm_data(
             line_records.append(rec)
       continue
 
-
     if tags.get("route") in ("hiking", "foot", "mtb", "bicycle", "road") or (
         tags.get("type") == "route" and "route" in tags
     ):
@@ -846,6 +848,8 @@ def load_osm_data(
           if _is_feature_filtered(tags, filter_rules, geom=geom_w, map_scale=map_scale):
             continue
           rec = dict(tags)
+          if wid in ways_highway:
+            rec["_member_highway"] = ways_highway[wid]
           rec["clean_name"] = _filter_tag_name(
               tags.get("name", ""),
               tags,

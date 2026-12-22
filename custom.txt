@@ -68,6 +68,48 @@
 # ------------------------------------------------------------------------------
 # LINES [LINE]
 # ------------------------------------------------------------------------------
+# Optional label styling (for [NODE], [LINE], [AREA]):
+#   font = Text4 | Text5 | Text6 | ...   (base style preset; optional when using custom label* keys)
+#   label = yes | no                     (show or hide the label)
+#   label_field = name | ref             (for [LINE] only: OSM field to display, default: name)
+#   labelsize = 4.0                      (font size in pt; overrides preset size)
+#   labelcolor = #ff0000                 (text color in hex; overrides preset color)
+#   labelweight = bold | normal          (font weight; defaults to 'bold' when boxed)
+#   labelbackground = #ffffff | no       (enables a rounded box with the specified background color)
+#   labelbordercolor = yes | no | #hex   (yes = same as labelcolor, no = borderless, or custom #hex)
+#   labelborderwidth = 0.45              (box border thickness in pt, default: 0.45)
+
+# Hiking routes
+[LINE]
+match = route=hiking
+color = #d90429
+width = 0.75
+dash = 3.5, 1.8
+alpha = 1.0
+zorder = 68
+priority = 9
+label = yes
+label_field = ref
+labelsize = 4.0
+labelcolor = #ff0000
+labelbackground = #ffffff
+labelbordercolor = yes
+
+# MTB / cycling routes
+[LINE]
+match = route=mtb, route=bicycle
+color = #8e007a
+width = 0.75
+dash = 3.5, 1.8
+alpha = 1.0
+zorder = 68
+priority = 8
+label = yes
+label_field = ref
+labelsize = 4.0
+labelcolor = #8e007a
+labelbackground = #ffffff
+labelbordercolor = yes
 
 # High-Voltage Power Lines (Visible on detailed & medium scales)
 #[LINE]

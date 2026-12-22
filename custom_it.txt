@@ -68,6 +68,48 @@
 # ------------------------------------------------------------------------------
 # LINEE [LINE]
 # ------------------------------------------------------------------------------
+# Stile opzionale per le etichette (valido per [NODE], [LINE], [AREA]):
+#   font = Text4 | Text5 | Text6 | ...   (stile predefinito di base; opzionale se usi i parametri label*)
+#   label = yes | no                     (mostra o nasconde l'etichetta)
+#   label_field = name | ref             (solo per [LINE]: campo OSM da mostrare, default: name)
+#   labelsize = 4.0                      (dimensione del testo in punti pt; sovrascrive il font)
+#   labelcolor = #ff0000                 (colore del testo in esadecimale; sovrascrive il font)
+#   labelweight = bold | normal          (spessore carattere; default 'bold' se c'è un riquadro)
+#   labelbackground = #ffffff | no       (attiva il riquadro arrotondato con il colore di sfondo indicato)
+#   labelbordercolor = yes | no | #hex   (yes = stesso colore del testo, no = senza bordo, oppure #hex)
+#   labelborderwidth = 0.45              (spessore del bordo del riquadro in punti pt, default: 0.45)
+
+# Itinerari escursionistici
+[LINE]
+match = route=hiking
+color = #d90429
+width = 0.75
+dash = 3.5, 1.8
+alpha = 1.0
+zorder = 68
+priority = 9
+label = yes
+label_field = ref
+labelsize = 4.0
+labelcolor = #ff0000
+labelbackground = #ffffff
+labelbordercolor = yes
+
+# Itinerari MTB / ciclabili
+[LINE]
+match = route=mtb, route=bicycle
+color = #8e007a
+width = 0.75
+dash = 3.5, 1.8
+alpha = 1.0
+zorder = 68
+priority = 8
+label = yes
+label_field = ref
+labelsize = 4.0
+labelcolor = #8e007a
+labelbackground = #ffffff
+labelbordercolor = yes
 
 # Elettrodotti ad Alta Tensione (Visibili alle scale dettagliate e medie)
 #[LINE]

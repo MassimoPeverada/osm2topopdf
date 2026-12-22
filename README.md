@@ -336,9 +336,9 @@ legend = Bike rental / Repair
 ```
 </details>
 
-- **`[NODE]` properties:** `match`, `marker` (built-in icon name from `topo_symbols.py`, geometric shape `circle`/`square`/`triangle`/`diamond`/`star`, or `$<glyph>$`), `loadsvg` (path to external SVG file/snippet, max 64 KB), `bg_marker`, `bg_color` (optional background shape behind the icon, e.g., yellow square), `color`, `edgecolor`, `size`, `font`, `priority`, `label` (`yes`/`no`), `legend`.
-- **`[LINE]` properties:** `match`, `color`, `width`, `border_color`, `border_width`, `dash` (`solid`, `dashed`, `dotted`, `dashdot`, or comma-separated dash pattern), `alpha`, `zorder`, `font`, `priority`, `label`, `label_field` (default `name`), `legend`.
-- **`[AREA]` properties:** `match`, `color`, `alpha`, `border_color`, `border_width`, `border_dash`, `zorder`, `font`, `priority`, `label`, `hatch` (`/`, `\`, `x`, `lines:90`, `svg:icon.txt`, or any single Unicode symbol such as `|`, `°`, `●`, `♠`), `hatch_svg`, `hatch_color`, `hatch_spacing` (mm), `hatch_width`, `hatch_size`, `hatch_alpha`, `legend`.
+- **`[NODE]` properties:** `match`, `marker` (built-in icon name from `topo_symbols.py`, geometric shape `circle`/`square`/`triangle`/`diamond`/`star`, or `$<glyph>$`), `loadsvg` (path to external SVG file/snippet, max 64 KB), `bg_marker`, `bg_color` (optional background shape behind the icon, e.g., yellow square), `color`, `edgecolor`, `size`, `font`, `priority`, `label` (`yes`/`no`), `labelsize`, `labelcolor`, `labelweight`, `labelbackground`, `labelbordercolor`, `labelborderwidth`, `legend`.
+- **`[LINE]` properties:** `match`, `color`, `width`, `border_color`, `border_width`, `dash` (`solid`, `dashed`, `dotted`, `dashdot`, or comma-separated dash pattern), `alpha`, `zorder`, `font`, `priority`, `label`, `label_field` (`name` or `ref`, default `name`), `labelsize`, `labelcolor`, `labelweight`, `labelbackground`, `labelbordercolor`, `labelborderwidth`, `legend`.
+- **`[AREA]` properties:** `match`, `color`, `alpha`, `border_color`, `border_width`, `border_dash`, `zorder`, `font`, `priority`, `label`, `labelsize`, `labelcolor`, `labelweight`, `labelbackground`, `labelbordercolor`, `labelborderwidth`, `hatch` (`/`, `\`, `x`, `lines:90`, `svg:icon.txt`, or any single Unicode symbol such as `|`, `°`, `●`, `♠`), `hatch_svg`, `hatch_color`, `hatch_spacing` (mm), `hatch_width`, `hatch_size`, `hatch_alpha`, `legend`.
 
 ---
 
@@ -413,6 +413,17 @@ Planned features and improvements for upcoming releases (v1.4.0+):
 - **Additional Language Packs:** Community translations (e.g., Portuguese, Dutch, Polish) via `lang_<code>.json` files.
 
 ## Changelog
+
+### v1.3.7 (2026-12-21)
+
+- **Custom Label & Badge Styling (`topo_custom.py`, `topo_points_labels.py`):**
+  - Added `labelsize` (pt), `labelcolor` (hex), `labelweight` (`bold`/`normal`), `labelbackground` (hex/`no`), `labelbordercolor` (`yes`/`no`/hex), and `labelborderwidth` (pt) options across `[NODE]`, `[LINE]`, and `[AREA]` rules in `custom.txt` / `custom_it.txt`, enabling compact rounded route badges without modifying Python source files.
+  - Added active default rules in `custom.txt` and `custom_it.txt` rendering `route=hiking` and `route=mtb` / `route=bicycle` as crisp opaque center-aligned dashed overlays (`zorder = 68`, passing cleanly over bridges) with compact 4.0 pt white/bordered `ref` badges.
+- **Road Shield Color Matching (`topo_points_labels.py`):**
+  - Matched `TextRoad` shield fill colors to the underlying road class: yellow (`#fff65c`) on primary and secondary roads (`primary`, `trunk`, `secondary` and links) and white (`#ffffff`) on tertiary and minor roads.
+- **Rock vs. Scree Differentiation & Split Legend Swatch (`topo_polygons.py`, `legend.py`):**
+  - Separated solid bedrock (`bare_rock`, `rock`, `quarry` in `#e6dedb`) from scree/talus slopes (`scree`, `shingle` in `#d1cdc9`) for clearer high-altitude terrain readability.
+  - Added a diagonal/vertical split two-tone legend swatch (`_SplitAreaSymbol`) for the Rock / Scree entry without altering translation keys.
 
 ### v1.3.6a (2026-12-20)
 - **Fixed duplicate railway station icons:** Removed `building=train_station` from `classify_feature()` in `topo_classifier.py` so that station buildings are rendered strictly as building polygons without generating a second railway station icon alongside `railway=station` / `railway=halt` nodes.

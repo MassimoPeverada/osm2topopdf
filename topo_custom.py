@@ -3,6 +3,7 @@ import math
 import os
 import re
 import xml.etree.ElementTree as ET
+from matplotlib.colors import is_color_like
 from matplotlib.font_manager import FontProperties, findfont
 from matplotlib.ft2font import FT2Font
 from matplotlib.lines import Line2D
@@ -563,7 +564,7 @@ def _draw_polygon_hatch_symbols(ax, subset, rule, map_scale):
   if not polys:
     return
 
-  # Stima dei punti reali dentro l'area effettiva dei poligoni (non del bounding box vuoto)
+  # Estimate actual points inside the polygon area (rather than the empty bounding box)
   tot_area = sum(p.area for p in polys)
   est_pts = tot_area / (step_m * step_m)
   if est_pts > 45000.0:
@@ -650,6 +651,152 @@ def _draw_polygon_hatch_symbols(ax, subset, rule, map_scale):
   if clip_patch is not None:
     sc.set_clip_path(clip_patch)
 
+def _parse_float_opt(props, key, default_val, custom_path=None, line_num=None):
+  raw = props.get(key, "").strip()
+  if not raw:
+    return default_val
+  try:
+    return float(raw)
+  except ValueError:
+    loc = f"{custom_path} (line {line_num}): " if custom_path and line_num else ""
+    print(
+        f"[WARNING] {loc}invalid numeric value '{raw}' for '{key}', using default ({default_val}).",
+        flush=True,
+    )
+    return default_val
+
+
+def _parse_color_opt(
+    props, key, default_val, allow_none=True, custom_path=None, line_num=None
+):
+  raw = props.get(key, "").strip()
+  if not raw:
+    return default_val
+  if allow_none and raw.lower() == "none":
+    return "none"
+  if is_color_like(raw):
+    return raw
+  loc = f"{custom_path} (line {line_num}): " if custom_path and line_num else ""
+  print(
+      f"[WARNING] {loc}invalid color '{raw}' for '{key}', using default ({default_val}).",
+      flush=True,
+  )
+  return default_val
+
+
+def _parse_custom_label_style(props, custom_path=None, line_num=None):
+  loc = f"{custom_path} (line {line_num}): " if custom_path and line_num else ""
+  lbl_size = _parse_float_opt(
+      props, "labelsize", None, custom_path=custom_path, line_num=line_num
+  )
+  lbl_col = _parse_color_opt(
+      props,
+      "labelcolor",
+      None,
+      allow_none=False,
+      custom_path=custom_path,
+      line_num=line_num,
+  )
+
+  raw_w = props.get("labelweight", "").strip().lower()
+  if raw_w and raw_w not in ("normal", "bold"):
+    print(
+        f"[WARNING] {loc}invalid labelweight '{raw_w}' (expected 'normal' or 'bold'), ignored.",
+        flush=True,
+    )
+    lbl_weight = None
+  else:
+    lbl_weight = raw_w or None
+
+  raw_bg = props.get("labelbackground", "").strip()
+  if not raw_bg or raw_bg.lower() in ("no", "none", "false", "0"):
+    lbl_bg = None
+  elif is_color_like(raw_bg):
+    lbl_bg = raw_bg
+  else:
+    print(
+        f"[WARNING] {loc}invalid color '{raw_bg}' for 'labelbackground', ignored.",
+        flush=True,
+    )
+    lbl_bg = None
+
+  raw_bc = props.get("labelbordercolor", "").strip()
+  if not raw_bc:
+    lbl_bc = None
+  elif raw_bc.lower() in ("yes", "no", "none", "auto", "true", "false", "0", "1") or is_color_like(raw_bc):
+    lbl_bc = raw_bc
+  else:
+    print(
+        f"[WARNING] {loc}invalid labelbordercolor '{raw_bc}' (expected 'yes', 'no', or #hex), using 'yes'.",
+        flush=True,
+    )
+    lbl_bc = "yes"
+
+  lbl_bw = _parse_float_opt(
+      props, "labelborderwidth", None, custom_path=custom_path, line_num=line_num
+  )
+
+  return {
+      "label_size": lbl_size,
+      "label_color": lbl_col,
+      "label_weight": lbl_weight,
+      "label_bg": lbl_bg,
+      "label_border_color": lbl_bc,
+      "label_border_width": lbl_bw,
+  }
+
+_COMMON_LABEL_KEYS = {
+    "match",
+    "font",
+    "priority",
+    "label",
+    "labelsize",
+    "labelcolor",
+    "labelweight",
+    "labelbackground",
+    "labelbordercolor",
+    "labelborderwidth",
+    "legend",
+}
+
+_VALID_SECTION_KEYS = {
+    "NODE": _COMMON_LABEL_KEYS | {
+        "marker",
+        "loadsvg",
+        "bg_marker",
+        "bg_color",
+        "color",
+        "edgecolor",
+        "size",
+    },
+    "LINE": _COMMON_LABEL_KEYS | {
+        "color",
+        "width",
+        "border_color",
+        "border_width",
+        "dash",
+        "alpha",
+        "zorder",
+        "label_field",
+    },
+    "AREA": _COMMON_LABEL_KEYS | {
+        "color",
+        "alpha",
+        "border_color",
+        "border_width",
+        "border_dash",
+        "zorder",
+        "hatch",
+        "hatch_svg",
+        "hatch_color",
+        "hatch_spacing",
+        "hatch_width",
+        "hatch_size",
+        "hatch_alpha",
+    },
+}
+
+
 def load_custom_styles(custom_path="custom.txt"):
   styles = {"nodes": [], "lines": [], "areas": []}
   if not custom_path or not os.path.exists(custom_path):
@@ -727,7 +874,16 @@ def load_custom_styles(custom_path="custom.txt"):
         continue
 
       k, v = s.split("=", 1)
-      curr_props[k.strip().lower()] = v.strip()
+      key_clean = k.strip().lower()
+      val_clean = v.strip()
+      valid_keys = _VALID_SECTION_KEYS.get(curr_type, set())
+      if key_clean not in valid_keys:
+        print(
+            f"[WARNING] {custom_path} (line {line_num}): unknown property '{key_clean}' in [{curr_type}].",
+            flush=True,
+        )
+        continue
+      curr_props[key_clean] = val_clean
 
   _flush_block()
 
@@ -745,11 +901,14 @@ def load_custom_styles(custom_path="custom.txt"):
         continue
       font_name = props.get("font", "Text4").strip()
       if font_name not in TOPO_FONT_STYLES:
+        print(
+            f"[WARNING] {custom_path} (line {line_num}): unknown font '{font_name}', using 'Text4'.",
+            flush=True,
+        )
         font_name = "Text4"
-      try:
-        size_val = float(props.get("size", "22"))
-      except ValueError:
-        size_val = 22.0
+      size_val = _parse_float_opt(
+          props, "size", 22.0, custom_path=custom_path, line_num=line_num
+      )
       try:
         prio_val = int(float(props.get("priority", "95")))
       except ValueError:
@@ -785,14 +944,22 @@ def load_custom_styles(custom_path="custom.txt"):
           "marker_raw": marker_input.strip(),
           "marker": resolved_m,
           "bg_marker": resolved_bg_m,
-          "bg_color": props.get("bg_color", "none").strip() or "none",
-          "color": props.get("color", "#000000").strip() or "#000000",
-          "edgecolor": props.get("edgecolor", "none").strip() or "none",
-          "size": size_val,
-          "font": font_name,
-          "priority": prio_val,
-          "show_label": show_label,
-          "legend": props.get("legend", "").strip(),
+        "bg_color": _parse_color_opt(
+            props, "bg_color", "none", custom_path=custom_path, line_num=line_num
+        ),
+        "color": _parse_color_opt(
+            props, "color", "#000000", allow_none=False, custom_path=custom_path, line_num=line_num
+        ),
+        "edgecolor": _parse_color_opt(
+            props, "edgecolor", "none", custom_path=custom_path, line_num=line_num
+        ),
+        "size": size_val,
+        "font": font_name,
+        "priority": prio_val,
+        "show_label": show_label,
+        "legend": props.get("legend", "").strip(),
+        **_parse_custom_label_style(props, custom_path=custom_path, line_num=line_num),
+
       })
 
     elif sec_type == "LINE":
@@ -802,28 +969,29 @@ def load_custom_styles(custom_path="custom.txt"):
             flush=True,
         )
         continue
-      try:
-        width_val = float(props.get("width", "1.2"))
-      except ValueError:
-        width_val = 1.2
-      try:
-        b_width = float(props.get("border_width", "0"))
-      except ValueError:
-        b_width = 0.0
-      try:
-        alpha_val = float(props.get("alpha", "1.0"))
-      except ValueError:
-        alpha_val = 1.0
-      try:
-        zord_val = float(props.get("zorder", "49.5"))
-      except ValueError:
-        zord_val = 49.5
-      try:
-        prio_val = int(float(props.get("priority", "20")))
-      except ValueError:
-        prio_val = 20
+      width_val = _parse_float_opt(
+          props, "width", 1.2, custom_path=custom_path, line_num=line_num
+      )
+      b_width = _parse_float_opt(
+          props, "border_width", 0.0, custom_path=custom_path, line_num=line_num
+      )
+      alpha_val = _parse_float_opt(
+          props, "alpha", 1.0, custom_path=custom_path, line_num=line_num
+      )
+      zord_val = _parse_float_opt(
+          props, "zorder", 49.5, custom_path=custom_path, line_num=line_num
+      )
+      prio_val = int(
+          _parse_float_opt(
+              props, "priority", 20.0, custom_path=custom_path, line_num=line_num
+          )
+      )
       font_name = props.get("font", "Text4").strip()
       if font_name not in TOPO_FONT_STYLES:
+        print(
+            f"[WARNING] {custom_path} (line {line_num}): unknown font '{font_name}', using 'Text4'.",
+            flush=True,
+        )
         font_name = "Text4"
       show_label = props.get("label", "yes").strip().lower() not in (
           "no",
@@ -835,9 +1003,13 @@ def load_custom_styles(custom_path="custom.txt"):
       lines_list.append({
           "id": f"custom_line_{len(lines_list) + 1}",
           "match": match_obj,
-          "color": props.get("color", "#d90429").strip() or "#d90429",
+          "color": _parse_color_opt(
+              props, "color", "#d90429", allow_none=False, custom_path=custom_path, line_num=line_num
+          ),
           "width": width_val,
-          "border_color": props.get("border_color", "none").strip() or "none",
+          "border_color": _parse_color_opt(
+              props, "border_color", "none", custom_path=custom_path, line_num=line_num
+          ),
           "border_width": b_width,
           "linestyle": _parse_linestyle(props.get("dash", "solid")),
           "alpha": max(0.0, min(1.0, alpha_val)),
@@ -847,6 +1019,7 @@ def load_custom_styles(custom_path="custom.txt"):
           "show_label": show_label,
           "label_field": label_field,
           "legend": props.get("legend", "").strip(),
+          **_parse_custom_label_style(props, custom_path=custom_path, line_num=line_num),
       })
 
     elif sec_type == "AREA":
@@ -856,24 +1029,26 @@ def load_custom_styles(custom_path="custom.txt"):
             flush=True,
         )
         continue
-      try:
-        alpha_val = float(props.get("alpha", "0.75"))
-      except ValueError:
-        alpha_val = 0.75
-      try:
-        b_width = float(props.get("border_width", "0.4"))
-      except ValueError:
-        b_width = 0.4
-      try:
-        zord_val = float(props.get("zorder", "13.0"))
-      except ValueError:
-        zord_val = 13.0
-      try:
-        prio_val = int(float(props.get("priority", "92")))
-      except ValueError:
-        prio_val = 92
+      alpha_val = _parse_float_opt(
+          props, "alpha", 0.75, custom_path=custom_path, line_num=line_num
+      )
+      b_width = _parse_float_opt(
+          props, "border_width", 0.4, custom_path=custom_path, line_num=line_num
+      )
+      zord_val = _parse_float_opt(
+          props, "zorder", 13.0, custom_path=custom_path, line_num=line_num
+      )
+      prio_val = int(
+          _parse_float_opt(
+              props, "priority", 92.0, custom_path=custom_path, line_num=line_num
+          )
+      )
       font_name = props.get("font", "Text4").strip()
       if font_name not in TOPO_FONT_STYLES:
+        print(
+            f"[WARNING] {custom_path} (line {line_num}): unknown font '{font_name}', using 'Text4'.",
+            flush=True,
+        )
         font_name = "Text4"
       show_label = props.get("label", "yes").strip().lower() not in (
           "no",
@@ -895,29 +1070,29 @@ def load_custom_styles(custom_path="custom.txt"):
               f"[WARNING] {custom_path} (line {line_num}): {exc}, ignoring hatch.",
               flush=True,
           )
-      try:
-        h_spacing = float(props.get("hatch_spacing", "1.8"))
-      except ValueError:
-        h_spacing = 1.8
-      try:
-        h_width = float(props.get("hatch_width", "0.4"))
-      except ValueError:
-        h_width = 0.4
-      try:
-        h_alpha = float(props.get("hatch_alpha", str(alpha_val)))
-      except ValueError:
-        h_alpha = alpha_val
-      try:
-        h_size = float(props.get("hatch_size", "5.5"))
-      except ValueError:
-        h_size = 5.5
+      h_spacing = _parse_float_opt(
+          props, "hatch_spacing", 1.8, custom_path=custom_path, line_num=line_num
+      )
+      h_width = _parse_float_opt(
+          props, "hatch_width", 0.4, custom_path=custom_path, line_num=line_num
+      )
+      h_alpha = _parse_float_opt(
+          props, "hatch_alpha", alpha_val, custom_path=custom_path, line_num=line_num
+      )
+      h_size = _parse_float_opt(
+          props, "hatch_size", 5.5, custom_path=custom_path, line_num=line_num
+      )
 
       areas_list.append({
           "id": f"custom_area_{len(areas_list) + 1}",
           "match": match_obj,
-          "color": props.get("color", "#cdebc5").strip() or "#cdebc5",
+          "color": _parse_color_opt(
+              props, "color", "#cdebc5", custom_path=custom_path, line_num=line_num
+          ),
           "alpha": max(0.0, min(1.0, alpha_val)),
-          "border_color": props.get("border_color", "none").strip() or "none",
+          "border_color": _parse_color_opt(
+              props, "border_color", "none", custom_path=custom_path, line_num=line_num
+          ),
           "border_width": b_width,
           "linestyle": _parse_linestyle(props.get("border_dash", "solid")),
           "zorder": zord_val,
@@ -925,8 +1100,11 @@ def load_custom_styles(custom_path="custom.txt"):
           "priority": prio_val,
           "show_label": show_label,
           "legend": props.get("legend", "").strip(),
+          **_parse_custom_label_style(props, custom_path=custom_path, line_num=line_num),
           "hatch_cfg": hatch_cfg,
-          "hatch_color": props.get("hatch_color", "#444444").strip() or "#444444",
+          "hatch_color": _parse_color_opt(
+              props, "hatch_color", "#444444", allow_none=False, custom_path=custom_path, line_num=line_num
+          ),
           "hatch_spacing": h_spacing,
           "hatch_width": h_width,
           "hatch_alpha": max(0.0, min(1.0, h_alpha)),
